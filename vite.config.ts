@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
             target: 'http://localhost:5000',
             changeOrigin: true,
           },
-          '/uploads': {
+          '/runtime-config.js': {
             target: 'http://localhost:5000',
             changeOrigin: true,
           },
