@@ -10,6 +10,9 @@ const PORT = env.port;
 async function bootstrap() {
   logger.startup(`Starting Expro Group server (${env.nodeEnv})`);
 
+  // Establish Turso and run any one-time import before any service reads or writes data.
+  const { db } = await import('./server/database/index.js');
+  await db.initialize();
   await settingsService.ensureSettings();
 
   const smtpStatus = await mailService.verifyOnStartup();

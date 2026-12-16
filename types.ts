@@ -226,9 +226,20 @@ export interface Director {
 export interface Company {
   id: number;
   name: string;
+  slug: string;
+  short_description: string;
   description: string;
-  icon: string;
+  logo_url: string;
+  cover_image?: string;
+  website_url: string;
+  display_order: number;
+  is_active: boolean;
+  icon?: string;
   image?: string;
+  logo?: string;
+  shortDescription?: string;
+  websiteUrl?: string;
+  coverImage?: string;
 }
 
 export interface Visitor {

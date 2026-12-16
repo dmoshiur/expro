@@ -70,6 +70,10 @@ app.use('/api', settingsRoutes);
 app.use('/api', adminRoutes);
 app.use('/api', dashboardRoutes);
 
+const uploadsPath = path.join(ROOT_DIR, 'uploads');
+app.use('/uploads', express.static(uploadsPath, { maxAge: env.isProduction ? '30d' : 0, immutable: env.isProduction }));
+app.use('/uploads', (_req, res) => res.status(404).type('text/plain').send('Upload not found'));
+
 const distPath = path.join(ROOT_DIR, 'dist');
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath, {
