@@ -18,26 +18,19 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const BUNDLE = path.join(ROOT, 'tests', '.render-bundle.cjs');
 
 const ROUTES = [
-  { hash: '#/', mustContain: ['Legacy of Excellence', 'impact areas'] },
-  { hash: '#/companies', mustContain: ['Companies & subsidiaries'] },
-  { hash: '#/products', mustContain: ['Products & services'] },
-  {
-    hash: '#/products',
-    maintenance: true,
-    minChars: 120,
-    mustContain: ['A little work behind the scenes.', 'Temporary maintenance for testing', 'Administrator sign in'],
-    mustNotContain: ['Products & services'],
-  },
-  { hash: '#/media', mustContain: ['Media & gallery'] },
-  { hash: '#/contact', mustContain: ['Send a message', 'Get in touch'] },
-  { hash: '#/about/strategies', mustContain: ['Core Principles'] },
-  { hash: '#/about/vision', mustContain: ['Our vision'] },
-  { hash: '#/about/chairman', mustContain: ['Founder & Chairman'] },
-  { hash: '#/about/md', mustContain: ['Managing Director'] },
-  { hash: '#/about/coordinator', mustContain: ['Coordinator'] },
-  { hash: '#/this-page-does-not-exist', mustContain: ['This page has moved on'] },
-  // A compact form, so it legitimately has far less text than the public pages.
-  { hash: '#/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
+  { hash: '#/', mustContain: ['Progress,', 'responsible growth'] },
+  { hash: '#/companies', mustContain: ['A group with a shared purpose', 'company profiles are being prepared'] },
+  { hash: '#/products', mustContain: ['Products & services', 'New information is on the way'] },
+  { hash: '#/products', maintenance: true, minChars: 120, mustContain: ['We’ll be back shortly.', 'Temporary maintenance for testing'], mustNotContain: ['Products & services', 'Administrator sign in'] },
+  { hash: '#/media', mustContain: ['News & updates', 'Updates will be published here'] },
+  { hash: '#/contact', mustContain: ['Send a message', 'How can we help?'] },
+  { hash: '#/about/strategies', mustContain: ['What guides the way we work'] },
+  { hash: '#/about/vision', mustContain: ['Our vision', 'How we make the vision real'] },
+  { hash: '#/about/chairman', mustContain: ['A message from our Chairman'] },
+  { hash: '#/about/md', mustContain: ['A message from our Managing Director'] },
+  { hash: '#/about/coordinator', mustContain: ['A message from our Coordinator'] },
+  { hash: '#/this-page-does-not-exist', mustContain: ['Page not found', 'We can’t find that page'] },
+  { hash: '#/admin/login', mustContain: ['Page not found'], mustNotContain: ['Admin Login'] },
 ];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,8 +53,8 @@ const makeDom = (hash, maintenance = false) => {
   virtualConsole.on('jsdomError', (e) => errors.push(`jsdomError: ${e.message}`));
   virtualConsole.on('error', (...args) => {
     const text = args.map(String).join(' ');
-    // React logs caught render errors here; network noise from images is fine.
-    if (!/Could not load img|Error: Not implemented/.test(text)) errors.push(text);
+    // Keep the test strict: this site does not load image assets.
+    if (!/Error: Not implemented/.test(text)) errors.push(text);
   });
 
   const dom = new JSDOM(
@@ -82,16 +75,9 @@ const makeDom = (hash, maintenance = false) => {
     const url = new URL(typeof input === 'string' ? input : input.url, BASE);
     if (maintenance && url.pathname === '/api/config') {
       return Promise.resolve(new Response(JSON.stringify({
-        success: true,
-        message: 'config retrieved',
-        data: {
-          logoUrl: '',
-          websiteName: 'Expro Group',
-          maintenanceMode: true,
-          maintenanceMessage: 'Temporary maintenance for testing',
-          email: 'support@example.com',
-          supportEmail: 'support@example.com',
-        },
+        websiteName: 'Expro Group', maintenanceMode: true,
+        maintenanceMessage: 'Temporary maintenance for testing',
+        email: 'support@example.com', supportEmail: 'support@example.com', address: 'Dhaka, Bangladesh',
       }), { status: 200, headers: { 'content-type': 'application/json' } }));
     }
     return fetch(url.href, init);
@@ -144,8 +130,8 @@ const run = async () => {
       continue;
     }
 
-    // Allow effects + data fetches + the preloader minimum to settle.
-    await wait(1600);
+    // Let the runtime maintenance-config request settle.
+    await wait(200);
 
     const text = window.document.body.textContent || '';
     const headings = [...window.document.querySelectorAll('h1,h2,h3')].map((h) => h.textContent.trim()).filter(Boolean);

@@ -27,7 +27,5 @@ dist-ssr
 # Test artifacts
 tests/.render-bundle.cjs
 
-# Runtime data & uploads
+# Runtime logs
 logs/
-data.json.backup-*
-uploads/*.webp

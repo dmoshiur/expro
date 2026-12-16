@@ -1,104 +1,90 @@
 import express from 'express';
-import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import rateLimit from 'express-rate-limit';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Resend } from 'resend';
 import env from './config/env.js';
-import authRoutes from './routes/authRoutes.js';
-import contentRoutes from './routes/contentRoutes.js';
-import settingsRoutes from './routes/settingsRoutes.js';
-import adminRoutes from './routes/adminRoutes.js';
-import dashboardRoutes from './routes/dashboardRoutes.js';
-import { apiLimiter } from './middleware/rateLimit.js';
-import { requestLogger } from './middleware/requestLogger.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.join(__dirname, '..');
 
 const app = express();
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const distDir = path.join(rootDir, 'dist');
 
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
-
-app.use(
-  helmet({
-    crossOriginResourcePolicy: { policy: 'cross-origin' },
-    contentSecurityPolicy: env.isProduction
-      ? {
-          directives: {
-            defaultSrc: ["'self'"],
-            scriptSrc: ["'self'"],
-            styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-            fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-            imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-            connectSrc: ["'self'"],
-            // Without an explicit frameSrc the map iframe falls back to
-            // default-src 'self' and is blocked in production.
-            frameSrc: ["'self'", 'https://www.google.com', 'https://maps.google.com', 'https://www.openstreetmap.org'],
-            mediaSrc: ["'self'", 'https:', 'blob:'],
-            objectSrc: ["'none'"],
-            baseUri: ["'self'"],
-            formAction: ["'self'"],
-            upgradeInsecureRequests: [],
-          },
-        }
-      : false,
-  })
-);
-
-app.use(
-  cors({
-    origin: env.isProduction
-      ? [env.appUrl, env.appUrl.replace(/\/$/, '')]
-      : true,
-    credentials: true,
-  })
-);
-
+app.use(helmet({
+  contentSecurityPolicy: env.isProduction ? { directives: {
+    defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+    fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'], imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"],
+    objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"], upgradeInsecureRequests: [],
+  } } : false,
+}));
 app.use(compression());
-app.use(requestLogger);
-app.use(apiLimiter);
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '20kb' }));
 
-app.use('/api', authRoutes);
-app.use('/api', contentRoutes);
-app.use('/api', settingsRoutes);
-app.use('/api', adminRoutes);
-app.use('/api', dashboardRoutes);
+const runtimeConfig = () => ({
+  websiteName: 'Expro Group', email: env.supportEmail, supportEmail: env.supportEmail,
+  maintenanceMode: env.maintenanceMode, maintenanceMessage: env.maintenanceMessage,
+});
+app.get('/runtime-config.js', (_req, res) => {
+  res.type('application/javascript').send(`window.__EXPRO_CONFIG__ = ${JSON.stringify(runtimeConfig())};`);
+});
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'expro-static-site' }));
+app.get('/api/config', (_req, res) => res.json({
+  websiteName: 'Expro Group',
+  email: env.supportEmail,
+  supportEmail: env.supportEmail,
+  maintenanceMode: env.maintenanceMode,
+  maintenanceMessage: env.maintenanceMessage,
+}));
 
-const uploadsPath = path.join(ROOT_DIR, 'uploads');
-app.use('/uploads', express.static(uploadsPath, { maxAge: env.isProduction ? '30d' : 0, immutable: env.isProduction }));
-app.use('/uploads', (_req, res) => res.status(404).type('text/plain').send('Upload not found'));
+const contactLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false });
+app.post('/api/messages', contactLimiter, async (req, res) => {
+  const { name, email, subject, message } = req.body || {};
+  const normalizedEmail = String(email || '').trim();
+  if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254 ||
+      typeof subject !== 'string' || !subject.trim() || subject.length > 180 ||
+      typeof message !== 'string' || message.trim().length < 5 || message.length > 5000) {
+    return res.status(422).json({ success: false, message: 'Please provide a name, valid email, subject and message.' });
+  }
+  if (!env.resendApiKey || !env.resendFromEmail || !env.contactToEmail) {
+    return res.status(503).json({ success: false, message: 'Message delivery is not configured. Please email us directly.' });
+  }
+  try {
+    const safeName = name.trim().replace(/[<>\r\n]/g, '');
+    const safeSubject = subject.trim().replace(/[\r\n]/g, ' ').slice(0, 180);
+    const resend = new Resend(env.resendApiKey);
+    const { data, error } = await resend.emails.send({
+      from: `${env.resendFromName.replace(/[<>\r\n]/g, '').trim()} <${env.resendFromEmail}>`,
+      to: [env.contactToEmail],
+      replyTo: normalizedEmail,
+      subject: `Website enquiry: ${safeSubject}`,
+      text: `Name: ${safeName}\nEmail: ${normalizedEmail}\nSubject: ${safeSubject}\n\n${message.trim()}`,
+    });
+    if (error) return res.status(502).json({ success: false, message: 'The message could not be delivered. Please try again or email us directly.' });
+    return res.status(200).json({ success: true, delivered: true, id: data?.id || null });
+  } catch (error) {
+    console.error('Contact email delivery failed:', error?.message || error);
+    return res.status(502).json({ success: false, message: 'The message could not be delivered. Please try again or email us directly.' });
+  }
+});
 
-const distPath = path.join(ROOT_DIR, 'dist');
-if (fs.existsSync(distPath)) {
-  app.use(express.static(distPath, {
-    index: false,
-    maxAge: env.isProduction ? '1d' : 0,
-    setHeaders(res, filePath) {
-      if (filePath.endsWith('.html')) {
-        res.setHeader('Cache-Control', 'no-cache');
-      }
-    },
-  }));
-
+if (process.env.NODE_ENV === 'test') {
+  app.use((_req, res) => res.status(404).json({ success: false, message: 'Not found' }));
+} else {
+  app.use(express.static(distDir, { index: false, maxAge: env.isProduction ? '1d' : 0, setHeaders(res, file) { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); } }));
   app.get(/^(?!\/api).*/, (req, res, next) => {
     if (req.method !== 'GET') return next();
-    const filePath = path.join(distPath, req.path);
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      return res.sendFile(filePath);
-    }
-    res.sendFile(path.join(distPath, 'index.html'), (err) => {
-      if (err) next(err);
-    });
+    res.sendFile(path.join(distDir, 'index.html'), (error) => { if (error) next(error); });
   });
+  app.use((_req, res) => res.status(404).type('text/plain').send('Not found'));
 }
 
-app.use(notFoundHandler);
-app.use(errorHandler);
+app.use((error, _req, res, _next) => {
+  console.error('Request failed:', error?.message || error);
+  res.status(500).json({ success: false, message: 'The request could not be completed.' });
+});
 
 export default app;

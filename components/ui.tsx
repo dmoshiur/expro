@@ -159,17 +159,9 @@ export const PageHero: React.FC<{
   eyebrow?: string;
   title: string;
   subtitle?: string;
-  image?: string;
   breadcrumb?: { label: string; to?: string }[];
-}> = ({ eyebrow = 'Expro Group', title, subtitle, image, breadcrumb }) => (
+}> = ({ eyebrow = 'Expro Group', title, subtitle, breadcrumb }) => (
   <section className="relative overflow-hidden bg-ink-950 pt-36 pb-20 sm:pt-44 sm:pb-24">
-    {image && (
-      <div
-        className="absolute inset-0 bg-cover bg-center opacity-35"
-        style={{ backgroundImage: `url(${image})` }}
-        aria-hidden
-      />
-    )}
     <div className="absolute inset-0 bg-gradient-to-br from-ink-950 via-ink-900/92 to-ink-900/70" aria-hidden />
     <div className="absolute inset-0 bg-mesh-hero opacity-70" aria-hidden />
 
@@ -265,41 +257,5 @@ export const BackToTop: React.FC = () => {
     >
       <i className="fas fa-arrow-up" aria-hidden />
     </button>
-  );
-};
-
-/* ------------------------------------------------------------------ */
-/* Safe image with fallback                                            */
-/* ------------------------------------------------------------------ */
-export const SmartImage: React.FC<{
-  src?: string;
-  alt: string;
-  fallback?: string;
-  className?: string;
-  imgClassName?: string;
-}> = ({ src, alt, fallback, className = '', imgClassName = '' }) => {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const resolved = src && !failed ? src : fallback;
-
-  return (
-    <div className={`relative overflow-hidden ${className}`}>
-      {!loaded && <div className="skeleton absolute inset-0" aria-hidden />}
-      {resolved ? (
-        <img
-          src={resolved}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
-          className={`relative transition-opacity duration-700 ${loaded ? 'opacity-100' : 'opacity-0'} ${imgClassName}`}
-        />
-      ) : (
-        <div className="grid h-full w-full place-items-center bg-ink-100 text-ink-400">
-          <i className="fas fa-image text-2xl" aria-hidden />
-        </div>
-      )}
-    </div>
   );
 };

@@ -1,285 +1,45 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { PageHero } from '../components/ui';
+import { SITE_CONFIG } from '../services/siteContent';
 import { backend } from '../services/backend';
-import { SiteConfig } from '../types';
-import { PageHero, Reveal } from '../components/ui';
 
 type FormState = { name: string; email: string; phone: string; subject: string; message: string };
-type Status = 'idle' | 'sending' | 'sent' | 'partial' | 'error';
-
 const EMPTY: FormState = { name: '', email: '', phone: '', subject: '', message: '' };
 
 export const Contact: React.FC = () => {
-  const [form, setForm] = useState<FormState>(EMPTY);
-  const [status, setStatus] = useState<Status>('idle');
+  const [form, setForm] = useState(EMPTY);
+  const [config, setConfig] = useState(SITE_CONFIG);
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
-  const [config, setConfig] = useState<SiteConfig | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    backend.getConfig().then((c) => alive && setConfig(c));
-    return () => { alive = false; };
-  }, []);
-
-  const update = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setForm((prev) => ({ ...prev, [key]: e.target.value }));
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatus('sending');
-    setErrorMessage('');
-
+  useEffect(() => { let alive = true; backend.getConfig().then((value) => { if (alive) setConfig(value); }); return () => { alive = false; }; }, []);
+  const update = (key: keyof FormState) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault(); setStatus('sending'); setErrorMessage('');
     try {
-      const result = await backend.sendMessage({
-        name: form.name,
-        email: form.email,
-        subject: form.subject,
-        message: form.phone ? `${form.message}\n\nPhone: ${form.phone}` : form.message,
-      });
-
-      if (result.emailDelivered) {
-        setStatus('sent');
-      } else {
-        // Stored, but the mail notification did not go out — say so honestly.
-        setStatus('partial');
-      }
-      setForm(EMPTY);
-    } catch (err) {
-      setStatus('error');
-      setErrorMessage(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
-    }
+      const result = await backend.sendMessage({ name: form.name, email: form.email, subject: form.subject, message: `${form.message}${form.phone ? `\n\nPhone: ${form.phone}` : ''}` });
+      if (!result.emailDelivered) throw new Error('Email delivery is not configured. Please contact us directly by email.');
+      setStatus('sent'); setForm(EMPTY);
+    } catch (error) { setStatus('error'); setErrorMessage(error instanceof Error ? error.message : 'Please email us directly.'); }
   };
-
-  const details = [
-    {
-      icon: 'fa-location-dot',
-      label: 'Head Office',
-      value: config?.address,
-      href: config?.mapUrl ? undefined : undefined,
-    },
-    { icon: 'fa-phone-alt', label: 'Call Us', value: config?.phone, href: config?.phone ? `tel:${config.phone.replace(/\s/g, '')}` : undefined },
-    { icon: 'fa-envelope', label: 'Email Us', value: config?.email, href: config?.email ? `mailto:${config.email}` : undefined },
-  ].filter((item) => item.value);
-
-  return (
-    <div>
-      <PageHero
-        eyebrow="Contact"
-        title="Let’s talk about what you’re building"
-        subtitle="Questions, partnerships, press or careers — our team reads every message."
-        image="https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=1600"
-        breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Contact' }]}
-      />
-
-      <section className="py-20 sm:py-24">
-        <div className="container-x">
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Details */}
-            <Reveal className="lg:col-span-5">
-              <div className="relative h-full overflow-hidden rounded-3xl bg-ink-950 p-9 text-white sm:p-10">
-                <div className="absolute inset-0 bg-mesh-hero opacity-70" aria-hidden />
-                <div className="relative">
-                  <h2 className="text-2xl font-bold sm:text-[1.75rem]">Get in touch</h2>
-                  <p className="mt-3 text-[15px] leading-relaxed text-ink-300">
-                    Reach us directly, or send a message and we’ll come back to you within one business day.
-                  </p>
-
-                  <ul className="mt-10 space-y-7">
-                    {details.map((item) => {
-                      const Wrapper: React.ElementType = item.href ? 'a' : 'div';
-                      return (
-                        <li key={item.label}>
-                          <Wrapper
-                            {...(item.href ? { href: item.href } : {})}
-                            className="group flex items-start gap-4"
-                          >
-                            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.06] text-brand-400 transition-colors group-hover:border-brand-400/50 group-hover:bg-brand-500 group-hover:text-white">
-                              <i className={`fas ${item.icon}`} aria-hidden />
-                            </span>
-                            <span>
-                              <span className="block text-[11px] font-bold uppercase tracking-[0.18em] text-ink-400">
-                                {item.label}
-                              </span>
-                              <span className="mt-1 block whitespace-pre-line text-[15px] leading-relaxed text-ink-100">
-                                {item.value}
-                              </span>
-                            </span>
-                          </Wrapper>
-                        </li>
-                      );
-                    })}
-                  </ul>
-
-                  <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-                    <p className="flex items-center gap-2.5 text-[13px] font-semibold text-brand-300">
-                      <i className="fas fa-clock" aria-hidden /> Office hours
-                    </p>
-                    <p className="mt-2 text-[14px] leading-relaxed text-ink-300">
-                      Sunday – Thursday, 9:00 AM – 6:00 PM (GMT+6)
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </Reveal>
-
-            {/* Form */}
-            <Reveal delay={120} className="lg:col-span-7">
-              <div className="card h-full p-9 sm:p-10">
-                <h2 className="text-2xl font-bold text-ink-900">Send a message</h2>
-                <p className="mt-2 text-[14.5px] text-ink-500">
-                  Fields marked with an asterisk are required.
-                </p>
-
-                <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="c-name" className="mb-2 block text-[13px] font-semibold text-ink-700">
-                        Full name <span className="text-brand-600">*</span>
-                      </label>
-                      <input
-                        id="c-name"
-                        required
-                        value={form.name}
-                        onChange={update('name')}
-                        placeholder="Ayesha Rahman"
-                        autoComplete="name"
-                        className="w-full rounded-xl border border-ink-900/12 bg-white px-4 py-3 text-[15px] text-ink-900 placeholder:text-ink-300 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/12"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="c-email" className="mb-2 block text-[13px] font-semibold text-ink-700">
-                        Email address <span className="text-brand-600">*</span>
-                      </label>
-                      <input
-                        id="c-email"
-                        type="email"
-                        required
-                        value={form.email}
-                        onChange={update('email')}
-                        placeholder="you@company.com"
-                        autoComplete="email"
-                        className="w-full rounded-xl border border-ink-900/12 bg-white px-4 py-3 text-[15px] text-ink-900 placeholder:text-ink-300 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/12"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="c-phone" className="mb-2 block text-[13px] font-semibold text-ink-700">
-                        Phone <span className="text-ink-300">(optional)</span>
-                      </label>
-                      <input
-                        id="c-phone"
-                        type="tel"
-                        value={form.phone}
-                        onChange={update('phone')}
-                        placeholder="+880 1XXX XXXXXX"
-                        autoComplete="tel"
-                        className="w-full rounded-xl border border-ink-900/12 bg-white px-4 py-3 text-[15px] text-ink-900 placeholder:text-ink-300 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/12"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="c-subject" className="mb-2 block text-[13px] font-semibold text-ink-700">
-                        Subject <span className="text-brand-600">*</span>
-                      </label>
-                      <input
-                        id="c-subject"
-                        required
-                        value={form.subject}
-                        onChange={update('subject')}
-                        placeholder="Partnership enquiry"
-                        className="w-full rounded-xl border border-ink-900/12 bg-white px-4 py-3 text-[15px] text-ink-900 placeholder:text-ink-300 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/12"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="c-message" className="mb-2 block text-[13px] font-semibold text-ink-700">
-                      Message <span className="text-brand-600">*</span>
-                    </label>
-                    <textarea
-                      id="c-message"
-                      required
-                      rows={6}
-                      value={form.message}
-                      onChange={update('message')}
-                      placeholder="Tell us a little about what you need…"
-                      className="w-full resize-y rounded-xl border border-ink-900/12 bg-white px-4 py-3 text-[15px] leading-relaxed text-ink-900 placeholder:text-ink-300 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/12"
-                    />
-                  </div>
-
-                  {/* Status messages reflect what the server actually reported. */}
-                  {status === 'error' && (
-                    <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-[14px] text-red-700">
-                      <i className="fas fa-circle-exclamation mt-0.5" aria-hidden />
-                      <span>
-                        <strong className="font-bold">We couldn’t send that.</strong> {errorMessage}
-                      </span>
-                    </div>
-                  )}
-
-                  {status === 'partial' && (
-                    <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-[14px] text-amber-800">
-                      <i className="fas fa-triangle-exclamation mt-0.5" aria-hidden />
-                      <span>
-                        <strong className="font-bold">Message received.</strong> Our email notification service is
-                        currently unavailable, so please allow a little longer for a reply.
-                      </span>
-                    </div>
-                  )}
-
-                  {status === 'sent' && (
-                    <div role="status" className="flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 text-[14px] text-brand-800">
-                      <i className="fas fa-circle-check mt-0.5" aria-hidden />
-                      <span>
-                        <strong className="font-bold">Thank you — your message is on its way.</strong> We’ll reply
-                        within one business day.
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-4 pt-1">
-                    <button
-                      type="submit"
-                      disabled={status === 'sending'}
-                      className="btn-primary min-w-[13rem]"
-                    >
-                      {status === 'sending' ? (
-                        <>
-                          <i className="fas fa-circle-notch animate-spin" aria-hidden /> Sending…
-                        </>
-                      ) : (
-                        <>Send message <i className="fas fa-paper-plane text-sm" aria-hidden /></>
-                      )}
-                    </button>
-                    <p className="flex items-center gap-2 text-[12.5px] text-ink-400">
-                      <i className="fas fa-lock text-[10px] text-brand-500" aria-hidden />
-                      Your details are never shared.
-                    </p>
-                  </div>
-                </form>
-              </div>
-            </Reveal>
-          </div>
-
-          {/* Map */}
-          {config?.mapUrl && (
-            <Reveal>
-              <div className="mt-6 overflow-hidden rounded-3xl border border-ink-900/[0.07] shadow-soft">
-                <iframe
-                  title="Expro Group office location"
-                  src={config.mapUrl}
-                  width="100%"
-                  height="460"
-                  style={{ border: 0, display: 'block' }}
-                  allowFullScreen
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
-              </div>
-            </Reveal>
-          )}
-        </div>
-      </section>
-    </div>
-  );
+  const fields = [
+    { label: 'Office', value: config.address, icon: 'fa-location-dot' },
+    { label: 'Email', value: config.supportEmail || config.email, icon: 'fa-envelope', href: `mailto:${config.supportEmail || config.email}` },
+  ];
+  return <div><PageHero eyebrow="Contact" title="Let’s start a conversation." subtitle="For business enquiries, partnerships or general information, our team is ready to hear from you." breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Contact' }]} />
+    <section className="section-pad"><div className="container-x grid gap-8 lg:grid-cols-[.8fr_1.2fr]">
+      <aside className="rounded-3xl bg-ink-950 p-7 text-white sm:p-9"><span className="text-[10px] font-bold uppercase tracking-[.2em] text-emerald-300">Expro Group</span><h2 className="mt-4 text-2xl font-bold">We’d be glad to hear from you.</h2><p className="mt-3 text-sm leading-7 text-slate-300">Reach out with a question or tell us about an opportunity to work together.</p><div className="mt-8 space-y-5">{fields.map((field) => <div key={field.label} className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5 text-emerald-300"><i className={`fas ${field.icon}`} aria-hidden /></span><div><p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{field.label}</p>{field.href ? <a href={field.href} className="mt-1 block text-sm font-semibold text-white hover:text-emerald-300">{field.value}</a> : <p className="mt-1 text-sm text-white">{field.value}</p>}</div></div>)}</div><div className="mt-9 border-t border-white/10 pt-6"><p className="text-xs leading-6 text-slate-400">Messages are delivered directly to our team and are not stored on this website.</p></div></aside>
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9"><div className="mb-7"><span className="text-[10px] font-bold uppercase tracking-[.2em] text-emerald-800">Send a message</span><h2 className="mt-2 text-2xl font-bold text-ink-950">How can we help?</h2></div>
+        <form onSubmit={submit} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">{(['name','email'] as const).map((key) => <label key={key} className="block text-xs font-semibold text-slate-700">{key === 'name' ? 'Full name' : 'Email address'}<input required type={key === 'email' ? 'email' : 'text'} autoComplete={key === 'name' ? 'name' : 'email'} value={form[key]} onChange={update(key)} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" /></label>)}</div>
+          <div className="grid gap-4 sm:grid-cols-2"><label className="block text-xs font-semibold text-slate-700">Phone (optional)<input type="tel" autoComplete="tel" value={form.phone} onChange={update('phone')} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" /></label><label className="block text-xs font-semibold text-slate-700">Subject<input required value={form.subject} onChange={update('subject')} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" /></label></div>
+          <label className="block text-xs font-semibold text-slate-700">Message<textarea required rows={6} value={form.message} onChange={update('message')} className="mt-2 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" /></label>
+          {status === 'sent' && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">Thank you. Your message has been sent to the Expro Group team.</p>}
+          {status === 'error' && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{errorMessage}</p>}
+          <div className="flex flex-wrap items-center gap-4"><button type="submit" disabled={status === 'sending'} className="btn-primary disabled:cursor-wait disabled:opacity-60">{status === 'sending' ? 'Sending…' : 'Send message'} <i className="fas fa-arrow-right text-xs" aria-hidden /></button><span className="text-xs text-slate-500">No account or registration required.</span></div>
+        </form>
+      </div>
+    </div></section>
+    <section className="pb-20"><div className="container-x"><div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-[#f5f8f7] p-6 sm:flex-row sm:items-center sm:p-8"><div><h2 className="font-bold text-ink-950">Looking for a specific company?</h2><p className="mt-1 text-sm text-slate-600">Our public company profiles are currently being prepared.</p></div><Link to="/companies" className="inline-flex items-center gap-2 text-sm font-bold text-emerald-800">Explore the portfolio <i className="fas fa-arrow-right text-[10px]" aria-hidden /></Link></div></div></section>
+  </div>;
 };
