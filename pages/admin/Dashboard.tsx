@@ -12,7 +12,7 @@ interface DashboardStats {
     news: number;
   };
   system: {
-    smtp: { verified: boolean; message: string };
+    email: { verified: boolean; message: string };
     cloudinary: { verified: boolean; message: string };
     nodeEnv: string;
     uptime: number;
@@ -138,7 +138,7 @@ export const Dashboard: React.FC = () => {
             </span>
           </div>
           <div className="mt-5 space-y-3">
-            <StatusRow label="Email delivery · SMTP" status={stats?.system?.smtp} />
+            <StatusRow label="Email delivery · Resend" status={stats?.system?.email} />
             <StatusRow label="Media storage · Cloudinary" status={stats?.system?.cloudinary} />
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-4 text-xs text-slate-500">

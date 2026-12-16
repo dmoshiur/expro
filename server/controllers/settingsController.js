@@ -12,7 +12,7 @@ export const settingsController = {
     return sendSuccess(res, 'Settings retrieved', {
       ...settings,
       systemStatus: {
-        smtp: mailService.getStartupStatus(),
+        email: mailService.getStartupStatus(),
         cloudinary: cloudinaryService.getStartupStatus(),
       },
     });
@@ -20,17 +20,21 @@ export const settingsController = {
 
   async updateSettings(req, res) {
     try {
-      const { smtpPassword, ...updates } = req.body;
+      const { resendApiKey, clearResendApiKey, ...updates } = req.body;
+      if (resendApiKey !== undefined && (typeof resendApiKey !== 'string' || resendApiKey.length > 256)) {
+        return sendError(res, 'Resend API key must be a string no longer than 256 characters', 400);
+      }
       const settings = await settingsService.updateSettings(sanitizeObject(updates, 2000), {
-        smtpPassword,
+        resendApiKey,
+        clearResendApiKey,
       });
 
       await auditService.log(req, 'Global Settings Updated', {
         sections: Object.keys(updates),
       });
 
-      if (updates.smtp) {
-        await auditService.log(req, 'SMTP Changed', { sections: ['smtp'] });
+      if (updates.resend || resendApiKey || clearResendApiKey) {
+        await auditService.log(req, 'Resend Email Settings Changed', { sections: ['resend'], apiKeyUpdated: Boolean(resendApiKey), apiKeyCleared: Boolean(clearResendApiKey) });
       }
 
       return sendSuccess(res, 'Settings saved successfully', settings);
@@ -39,42 +43,19 @@ export const settingsController = {
     }
   },
 
-  async testSmtp(req, res) {
+  async testEmail(req, res) {
     try {
-      const { testEmail, smtpPassword, smtp: smtpOverride } = req.body;
+      const { testEmail, resendApiKey } = req.body;
       const recipient = testEmail || req.user?.email;
-
-      if (!recipient) {
-        return sendError(res, 'Test email address is required', 400);
-      }
-
-      let effectiveOverride = null;
-      if (smtpOverride) {
-        const current = await settingsService.getEffectiveSmtpConfig();
-        effectiveOverride = {
-          ...current,
-          ...smtpOverride,
-          password: smtpPassword || current.password,
-        };
-      } else if (smtpPassword) {
-        const current = await settingsService.getEffectiveSmtpConfig();
-        effectiveOverride = { ...current, password: smtpPassword };
-      }
-
-      const result = await mailService.testConnection(recipient, effectiveOverride);
-
-      await auditService.log(req, 'SMTP Test', {
-        success: result.success,
-        recipient,
-      });
-
-      if (result.success) {
-        return sendSuccess(res, '✓ SMTP Connected Successfully', result);
-      }
-
-      return sendError(res, `❌ ${result.message}`, 400, result);
-    } catch (err) {
-      return sendError(res, `❌ SMTP Authentication Failed - ${err.message}`, 400);
+      if (!recipient) return sendError(res, 'Test recipient email is required', 400);
+      const current = await settingsService.getEffectiveResendConfig();
+      const override = { ...current, ...(resendApiKey ? { apiKey: resendApiKey } : {}), enabled: true };
+      const result = await mailService.testConnection(recipient, override);
+      await auditService.log(req, 'Resend Email Test', { success: result.success, recipient });
+      if (result.success) return sendSuccess(res, 'Resend email test succeeded', result);
+      return sendError(res, result.message, 400, result);
+    } catch (error) {
+      return sendError(res, `Resend email test failed — ${error.message}`, 400);
     }
   },
 

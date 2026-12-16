@@ -84,13 +84,9 @@ export interface AuditLogEntry {
   timestamp: string;
 }
 
-export interface SmtpSettings {
-  host: string;
-  port: number;
-  username: string;
-  passwordEncrypted?: string;
-  hasPassword?: boolean;
-  encryption: 'None' | 'TLS' | 'SSL';
+export interface ResendSettings {
+  apiKeyEncrypted?: string;
+  hasApiKey?: boolean;
   fromEmail: string;
   fromName: string;
   replyTo: string;
@@ -142,12 +138,12 @@ export interface AppSettings {
   footer: {
     copyright: string;
   };
-  smtp: SmtpSettings;
+  resend: ResendSettings;
   cloudinary?: { enabled: boolean; cloudName: string };
   otp?: { length: number; expiryMinutes: number; maxAttempts: number; cooldownSeconds: number };
   security?: { maxLoginAttempts: number; sessionHours: number; rememberMeDays: number };
   systemStatus?: {
-    smtp: { verified: boolean; message: string };
+    email: { verified: boolean; message: string };
     cloudinary: { verified: boolean; message: string };
   };
 }

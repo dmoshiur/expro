@@ -68,7 +68,7 @@ export const ManageUsers: React.FC = () => {
         sendInvitation: form.sendInvitation,
       });
       setForm(emptyForm);
-      showMsg('Admin created. Invitation email sent if SMTP is enabled.');
+      showMsg('Admin created. Invitation email sent if Resend delivery is enabled.');
       load();
     } catch (error: any) {
       showMsg(error.message || 'Failed to create admin', true);
@@ -137,7 +137,7 @@ export const ManageUsers: React.FC = () => {
     if (!window.confirm('Reset password and send temporary credentials?')) return;
     try {
       await backend.resetAdminPassword(id);
-      showMsg('Password reset. Temporary password sent via email if SMTP is enabled.');
+      showMsg('Password reset. Temporary password sent via email if Resend delivery is enabled.');
       load();
     } catch (error: any) {
       showMsg(error.message, true);

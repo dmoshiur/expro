@@ -45,12 +45,8 @@ const DEFAULT_SETTINGS = {
     copyright:
       'We are a conglomerate committed to sustainable development, transparency, and quality.',
   },
-  smtp: {
-    host: '',
-    port: 587,
-    username: '',
-    passwordEncrypted: '',
-    encryption: 'TLS',
+  resend: {
+    apiKeyEncrypted: '',
     fromEmail: '',
     fromName: 'Expro Group',
     replyTo: '',
@@ -77,17 +73,12 @@ const DEFAULT_SETTINGS = {
   },
 };
 
-const envSmtpDefaults = () => ({
-  host: env.smtp.host || '',
-  port: env.smtp.port || 587,
-  username: env.smtp.user || '',
-  passwordEncrypted: env.smtp.pass ? encryptSecret(env.smtp.pass.trim()) : '',
-  fromEmail: env.smtp.fromEmail || env.smtp.user || '',
-  fromName: env.smtp.fromName || 'Expro Group',
-  replyTo: env.smtp.replyTo || env.smtp.fromEmail || '',
-  // Only override when explicitly set, otherwise keep the panel/port default.
-  ...(env.smtp.encryption ? { encryption: env.smtp.encryption } : {}),
-  enabled: Boolean(env.smtp.host && env.smtp.user && env.smtp.pass),
+const envResendDefaults = () => ({
+  apiKeyEncrypted: env.resend.apiKey ? encryptSecret(env.resend.apiKey.trim()) : '',
+  fromEmail: env.resend.fromEmail || '',
+  fromName: env.resend.fromName || 'Expro Group',
+  replyTo: env.resend.replyTo || '',
+  enabled: Boolean(env.resend.apiKey && env.resend.fromEmail),
 });
 
 const migrateFromLegacyConfig = (config = {}) => ({
@@ -148,10 +139,11 @@ export const settingsService = {
     // syncPublicConfig reads those paths unconditionally — without this the
     // first settings update after an upgrade throws a TypeError.
     const merged = deepMerge(deepMerge(DEFAULT_SETTINGS, legacy), {
-      smtp: deepMerge(envSmtpDefaults(), DEFAULT_SETTINGS.smtp),
+      resend: deepMerge(DEFAULT_SETTINGS.resend, envResendDefaults()),
     });
 
-    const completed = deepMerge(merged, data.settings || {});
+    const { smtp: _legacySmtp, ...persistedSettings } = data.settings || {};
+    const completed = deepMerge(merged, persistedSettings);
 
     if (!data.settings || JSON.stringify(completed) !== JSON.stringify(data.settings)) {
       data.settings = completed;
@@ -209,79 +201,64 @@ export const settingsService = {
     return data.config;
   },
 
-  maskSmtp(settings) {
+  maskSecrets(settings) {
     const masked = JSON.parse(JSON.stringify(settings));
-    masked.smtp = {
-      ...masked.smtp,
-      passwordEncrypted: maskSecret(masked.smtp.passwordEncrypted),
-      hasPassword: Boolean(masked.smtp.passwordEncrypted),
-    };
+    if (masked.resend) {
+      masked.resend = { ...masked.resend, apiKeyEncrypted: maskSecret(masked.resend.apiKeyEncrypted), hasApiKey: Boolean(masked.resend.apiKeyEncrypted) };
+    }
     return masked;
   },
 
   async getSettings(includeSecrets = false) {
     await this.ensureSettings();
     const data = await db.getAll();
-    return includeSecrets ? data.settings : this.maskSmtp(data.settings);
+    return includeSecrets ? data.settings : this.maskSecrets(data.settings);
   },
 
-  async getEffectiveSmtpConfig() {
+  async getEffectiveResendConfig() {
     await this.ensureSettings();
     const data = await db.getAll();
-    const dbSmtp = data.settings.smtp;
-    const envDefaults = envSmtpDefaults();
-
-    const merged = {
-      host: dbSmtp.host || envDefaults.host,
-      port: Number(dbSmtp.port || envDefaults.port || 587),
-      username: dbSmtp.username || envDefaults.username,
-      passwordEncrypted: dbSmtp.passwordEncrypted || envDefaults.passwordEncrypted,
-      encryption: dbSmtp.encryption || 'TLS',
-      fromEmail: dbSmtp.fromEmail || envDefaults.fromEmail,
-      fromName: dbSmtp.fromName || 'Expro Group',
-      replyTo: dbSmtp.replyTo || dbSmtp.fromEmail || envDefaults.replyTo,
-      enabled: dbSmtp.enabled ?? envDefaults.enabled,
-      enableContactForm: dbSmtp.enableContactForm ?? true,
-      enableOtp: dbSmtp.enableOtp ?? true,
-      enableForgotPassword: dbSmtp.enableForgotPassword ?? true,
-      enableWelcome: dbSmtp.enableWelcome ?? true,
+    const resend = data.settings.resend || {};
+    const envDefaults = envResendDefaults();
+    const encryptedKey = resend.apiKeyEncrypted || envDefaults.apiKeyEncrypted;
+    return {
+      provider: 'resend',
+      apiKey: encryptedKey ? decryptSecret(encryptedKey) : '',
+      fromEmail: resend.fromEmail || envDefaults.fromEmail,
+      fromName: resend.fromName || envDefaults.fromName || 'Expro Group',
+      replyTo: resend.replyTo || envDefaults.replyTo || '',
+      enabled: resend.enabled ?? envDefaults.enabled,
+      enableContactForm: resend.enableContactForm ?? true,
+      enableOtp: resend.enableOtp ?? true,
+      enableForgotPassword: resend.enableForgotPassword ?? true,
+      enableWelcome: resend.enableWelcome ?? true,
     };
-
-    const password = merged.passwordEncrypted ? decryptSecret(merged.passwordEncrypted) : '';
-
-    return { ...merged, password };
   },
 
-  async updateSettings(updates, { smtpPassword } = {}) {
+  async updateSettings(updates, { resendApiKey, clearResendApiKey = false } = {}) {
     await this.ensureSettings();
+
+    // Never accept or persist provider credentials from the retired SMTP config.
+    if (updates && typeof updates === 'object') delete updates.smtp;
 
     let savedSettings = null;
 
     await db.update(async (data) => {
       const current = data.settings;
 
-      if (updates.smtp) {
-        const smtpUpdate = { ...updates.smtp };
-        delete smtpUpdate.passwordEncrypted;
-        delete smtpUpdate.hasPassword;
-
-        // Check if password field was explicitly set to empty string (clear password)
-        const shouldClearPassword = smtpUpdate.password === '';
-
-        // Remove password field from update object
-        delete smtpUpdate.password;
-
-        // Only update encrypted password if:
-        // 1. A new password was provided (smtpPassword), OR
-        // 2. Password should be cleared (explicit empty string)
-        if (smtpPassword) {
-          smtpUpdate.passwordEncrypted = encryptSecret(smtpPassword.trim());
-        } else if (shouldClearPassword) {
-          smtpUpdate.passwordEncrypted = '';
-        }
-        // If neither, passwordEncrypted is not updated (preserves existing password)
-
-        updates.smtp = smtpUpdate;
+      if (updates.resend) {
+        const resendUpdate = { ...updates.resend };
+        delete resendUpdate.apiKeyEncrypted;
+        delete resendUpdate.hasApiKey;
+        delete resendUpdate.apiKey;
+        if (resendApiKey) resendUpdate.apiKeyEncrypted = encryptSecret(resendApiKey.trim());
+        else if (clearResendApiKey) resendUpdate.apiKeyEncrypted = '';
+        updates.resend = resendUpdate;
+      } else if (resendApiKey || clearResendApiKey) {
+        updates.resend = {
+          ...(resendApiKey ? { apiKeyEncrypted: encryptSecret(resendApiKey.trim()) } : {}),
+          ...(clearResendApiKey ? { apiKeyEncrypted: '' } : {}),
+        };
       }
 
       if (updates.contact?.notificationEmails) {
@@ -296,7 +273,7 @@ export const settingsService = {
 
       data.settings = deepMerge(current, updates);
       this.syncPublicConfig(data);
-      savedSettings = this.maskSmtp(data.settings);
+      savedSettings = this.maskSecrets(data.settings);
       return data;
     });
 

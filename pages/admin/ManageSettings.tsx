@@ -94,9 +94,10 @@ export const ManageSettings: React.FC = () => {
   const [savingSiteStatus, setSavingSiteStatus] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  const [smtpPassword, setSmtpPassword] = useState('');
+  const [resendApiKey, setResendApiKey] = useState('');
+  const [clearResendApiKey, setClearResendApiKey] = useState(false);
   const [testEmail, setTestEmail] = useState('');
-  const [smtpTestResult, setSmtpTestResult] = useState('');
+  const [emailTestResult, setEmailTestResult] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [editEmail, setEditEmail] = useState<{ old: string; value: string } | null>(null);
   const [savingEmail, setSavingEmail] = useState(false);
@@ -135,9 +136,10 @@ export const ManageSettings: React.FC = () => {
     if (!settings) return;
     setSavingSettings(true);
     try {
-      const updated = await backend.updateSettings(settings, smtpPassword || undefined);
+      const updated = await backend.updateSettings(settings, resendApiKey || undefined, clearResendApiKey);
       setSettings({ ...updated, systemStatus: settings.systemStatus });
-      setSmtpPassword('');
+      setResendApiKey('');
+      setClearResendApiKey(false);
       showMsg('Settings saved successfully.');
     } catch (error: any) {
       showMsg(error?.message || 'Save failed. Please try again.', true);
@@ -171,30 +173,27 @@ export const ManageSettings: React.FC = () => {
     }
   };
 
-  const saveSmtpOnly = async () => {
+  const saveResendOnly = async () => {
     if (!settings) return;
     try {
-      const updated = await backend.updateSettings({ smtp: settings.smtp }, smtpPassword || undefined);
-      setSettings((current) => current && ({ ...current, smtp: updated.smtp }));
-      setSmtpPassword('');
-      showMsg('SMTP settings saved.');
+      const updated = await backend.updateSettings({ resend: settings.resend }, resendApiKey || undefined, clearResendApiKey);
+      setSettings((current) => current && ({ ...current, resend: updated.resend }));
+      setResendApiKey('');
+      setClearResendApiKey(false);
+      showMsg('Resend email settings saved.');
     } catch (error: any) {
-      showMsg(error?.message || 'SMTP save failed.', true);
+      showMsg(error?.message || 'Resend settings could not be saved.', true);
     }
   };
 
-  const testSmtp = async () => {
+  const testEmailDelivery = async () => {
     if (!settings) return;
-    setSmtpTestResult('Testing connection…');
+    setEmailTestResult('Verifying Resend API and sending a test email…');
     try {
-      const result = await backend.testSmtp(
-        testEmail || settings.contact.email,
-        settings.smtp,
-        smtpPassword || undefined,
-      );
-      setSmtpTestResult(result.success ? '✓ SMTP connected successfully.' : `Connection failed: ${result.message}`);
+      const result = await backend.testEmail(testEmail || settings.contact.email, resendApiKey || undefined);
+      setEmailTestResult(result.success ? `✓ ${result.message}` : `Test failed: ${result.message}`);
     } catch (error: any) {
-      setSmtpTestResult(`Connection failed: ${error?.message || 'SMTP authentication error.'}`);
+      setEmailTestResult(`Test failed: ${error?.message || 'Resend API request failed.'}`);
     }
   };
 
@@ -462,48 +461,34 @@ export const ManageSettings: React.FC = () => {
           </div>
         </Section>
 
-        <Section title="SMTP & email delivery" description="Configure outgoing email and test the connection." icon="fa-envelope-open-text" className="xl:col-span-2">
-          <Field label="SMTP host" name="host" value={settings.smtp.host} onChange={(name, value) => patch('smtp', name, value)} />
-          <Field label="SMTP port" name="port" value={settings.smtp.port} onChange={(_, value) => patch('smtp', 'port', Number(value) || 587)} type="number" />
-          <Field label="SMTP username" name="username" value={settings.smtp.username} onChange={(name, value) => patch('smtp', name, value)} />
-          <div className="min-w-0">
-            <label htmlFor="smtp-password" className="mb-1.5 block text-xs font-semibold text-slate-700">SMTP password</label>
-            <input id="smtp-password" type="password" autoComplete="new-password" className="min-h-11 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10" placeholder={settings.smtp.hasPassword ? 'Saved securely — leave blank to keep' : 'Enter SMTP password'} value={smtpPassword} onChange={(event) => setSmtpPassword(event.target.value)} />
+        <Section title="Resend email delivery" description="Send contact notifications, OTPs and admin messages through the Resend API. No mail-server credentials are required." icon="fa-paper-plane" className="xl:col-span-2">
+          <div className="md:col-span-2">
+            <label htmlFor="resend-api-key" className="mb-1.5 block text-xs font-semibold text-slate-700">Resend API key</label>
+            <input id="resend-api-key" type="password" autoComplete="new-password" className="min-h-11 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10" placeholder={settings.resend.hasApiKey ? 'Saved securely — leave blank to keep' : 're_…'} value={resendApiKey} onChange={(event) => setResendApiKey(event.target.value)} />
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">Create a key in Resend and keep it server-side. It is encrypted before storage and never returned in the API response.</p>
+            {settings.resend.hasApiKey && <button type="button" onClick={() => { setClearResendApiKey((value) => !value); setResendApiKey(''); }} className={`mt-2 text-xs font-semibold ${clearResendApiKey ? 'text-rose-700' : 'text-slate-500 hover:text-rose-700'}`}>{clearResendApiKey ? 'API key will be removed when saved' : 'Clear saved API key'}</button>}
           </div>
-          <div className="min-w-0">
-            <label htmlFor="smtp-encryption" className="mb-1.5 block text-xs font-semibold text-slate-700">Encryption</label>
-            <select id="smtp-encryption" className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10" value={settings.smtp.encryption} onChange={(event) => patch('smtp', 'encryption', event.target.value)}>
-              <option value="None">None</option>
-              <option value="TLS">TLS</option>
-              <option value="SSL">SSL</option>
-            </select>
-          </div>
-          <Field label="From email" name="fromEmail" value={settings.smtp.fromEmail} onChange={(name, value) => patch('smtp', name, value)} type="email" />
-          <Field label="From name" name="fromName" value={settings.smtp.fromName} onChange={(name, value) => patch('smtp', name, value)} />
-          <Field label="Reply-to email" name="replyTo" value={settings.smtp.replyTo} onChange={(name, value) => patch('smtp', name, value)} type="email" className="md:col-span-2" />
-          <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-2 md:col-span-2">
-            <Toggle label="Enable SMTP delivery" checked={settings.smtp.enabled} onChange={(value) => patch('smtp', 'enabled', value)} />
-            <Toggle label="Send contact form notifications" checked={settings.smtp.enableContactForm} onChange={(value) => patch('smtp', 'enableContactForm', value)} />
-            <Toggle label="Enable OTP email" checked={settings.smtp.enableOtp} onChange={(value) => patch('smtp', 'enableOtp', value)} />
-            <Toggle label="Enable forgot-password email" checked={settings.smtp.enableForgotPassword} onChange={(value) => patch('smtp', 'enableForgotPassword', value)} />
-            <Toggle label="Send welcome email" checked={settings.smtp.enableWelcome} onChange={(value) => patch('smtp', 'enableWelcome', value)} />
+          <Field label="Verified sender email" name="fromEmail" value={settings.resend.fromEmail} onChange={(name, value) => patch('resend', name, value)} type="email" placeholder="notifications@your-verified-domain.com" />
+          <Field label="Sender name" name="fromName" value={settings.resend.fromName} onChange={(name, value) => patch('resend', name, value)} />
+          <Field label="Reply-to email" name="replyTo" value={settings.resend.replyTo} onChange={(name, value) => patch('resend', name, value)} type="email" className="md:col-span-2" />
+          <div className="md:col-span-2">
+            <Toggle label="Enable Resend delivery" checked={settings.resend.enabled} onChange={(value) => patch('resend', 'enabled', value)} />
+            <Toggle label="Send contact form notifications" checked={settings.resend.enableContactForm} onChange={(value) => patch('resend', 'enableContactForm', value)} />
+            <Toggle label="Enable OTP email" checked={settings.resend.enableOtp} onChange={(value) => patch('resend', 'enableOtp', value)} />
+            <Toggle label="Enable forgot-password email" checked={settings.resend.enableForgotPassword} onChange={(value) => patch('resend', 'enableForgotPassword', value)} />
+            <Toggle label="Send welcome and invitation email" checked={settings.resend.enableWelcome} onChange={(value) => patch('resend', 'enableWelcome', value)} />
           </div>
           <div className="flex min-w-0 flex-col gap-3 md:col-span-2 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1">
-              <label htmlFor="smtp-test-email" className="mb-1.5 block text-xs font-semibold text-slate-700">Test recipient</label>
-              <input id="smtp-test-email" type="email" className="min-h-11 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10" value={testEmail} onChange={(event) => setTestEmail(event.target.value)} placeholder={settings.contact.email} />
+              <label htmlFor="email-test-recipient" className="mb-1.5 block text-xs font-semibold text-slate-700">Test recipient</label>
+              <input id="email-test-recipient" type="email" className="min-h-11 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10" value={testEmail} onChange={(event) => setTestEmail(event.target.value)} placeholder={settings.contact.email} />
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <button type="button" onClick={saveSmtpOnly} className="min-h-11 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white transition hover:bg-slate-800">Save SMTP</button>
-              <button type="button" onClick={testSmtp} className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-emerald-300 hover:text-emerald-700">Test connection</button>
+              <button type="button" onClick={saveResendOnly} className="min-h-11 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white transition hover:bg-slate-800">Save email settings</button>
+              <button type="button" onClick={testEmailDelivery} className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-emerald-300 hover:text-emerald-700">Send test email</button>
             </div>
           </div>
-          {smtpTestResult && (
-            <div role="status" className={`flex items-start gap-2 rounded-xl p-3 text-sm font-medium md:col-span-2 ${smtpTestResult.startsWith('✓') ? 'bg-emerald-50 text-emerald-800' : smtpTestResult.startsWith('Testing') ? 'bg-slate-50 text-slate-600' : 'bg-rose-50 text-rose-800'}`}>
-              <i className={`fas ${smtpTestResult.startsWith('✓') ? 'fa-circle-check' : smtpTestResult.startsWith('Testing') ? 'fa-spinner fa-spin' : 'fa-circle-exclamation'} mt-0.5`} aria-hidden />
-              <span>{smtpTestResult}</span>
-            </div>
-          )}
+          {emailTestResult && <div role="status" className={`flex items-start gap-2 rounded-xl p-3 text-sm font-medium md:col-span-2 ${emailTestResult.startsWith('✓') ? 'bg-emerald-50 text-emerald-800' : emailTestResult.startsWith('Verifying') ? 'bg-slate-50 text-slate-600' : 'bg-rose-50 text-rose-800'}`}><i className={`fas ${emailTestResult.startsWith('✓') ? 'fa-circle-check' : emailTestResult.startsWith('Verifying') ? 'fa-spinner fa-spin' : 'fa-circle-exclamation'} mt-0.5`} aria-hidden /><span>{emailTestResult}</span></div>}
         </Section>
       </div>
 

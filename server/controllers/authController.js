@@ -77,8 +77,8 @@ export const authController = {
       return sendError(res, 'Email not found', 404, 'Email not found');
     }
 
-    const smtp = await settingsService.getEffectiveSmtpConfig();
-    if (!smtp.enabled || smtp.enableForgotPassword === false) {
+    const emailConfig = await settingsService.getEffectiveResendConfig();
+    if (!emailConfig.enabled || emailConfig.enableForgotPassword === false) {
       return sendError(res, 'Password reset email is currently disabled', 503);
     }
 

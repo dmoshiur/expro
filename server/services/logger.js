@@ -6,7 +6,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const LOG_DIR = path.join(__dirname, '..', '..', 'logs');
 
-const LOG_FILES = ['error', 'access', 'smtp', 'auth', 'upload', 'combined'];
+const LOG_FILES = ['error', 'access', 'email', 'auth', 'upload', 'combined'];
 
 if (!fs.existsSync(LOG_DIR)) {
   fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -34,7 +34,7 @@ export const logger = {
     const entry = formatEntry('info', category, message, meta);
     const line = JSON.stringify(entry);
     console.log(`[${category}] ${message}`);
-    writeToFile(category === 'smtp' ? 'smtp' : 'access', line);
+    writeToFile(category === 'email' ? 'email' : 'access', line);
   },
 
   warn(category, message, meta = {}) {
@@ -51,9 +51,6 @@ export const logger = {
     writeToFile('error', line);
   },
 
-  smtp(message, meta = {}) {
-    this.info('smtp', message, meta);
-  },
 
   access(method, path, status, ms, ip) {
     const entry = formatEntry('info', 'access', `${method} ${path} ${status} ${ms}ms`, { ip });

@@ -15,17 +15,17 @@ async function bootstrap() {
   await db.initialize();
   await settingsService.ensureSettings();
 
-  const smtpStatus = await mailService.verifyOnStartup();
+  const emailStatus = await mailService.verifyOnStartup();
   const cloudinaryStatus = await cloudinaryService.verifyOnStartup();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`\n========================================`);
     console.log(`  Expro Group Server — Port ${PORT}`);
     console.log(`  Environment: ${env.nodeEnv}`);
-    console.log(`  ${smtpStatus.message}`);
+    console.log(`  ${emailStatus.message}`);
     console.log(`  ${cloudinaryStatus.message}`);
     console.log(`========================================\n`);
-    logger.startup('Server listening', { port: PORT, smtp: smtpStatus.verified, cloudinary: cloudinaryStatus.verified });
+    logger.startup('Server listening', { port: PORT, email: emailStatus.verified, cloudinary: cloudinaryStatus.verified });
   });
 }
 

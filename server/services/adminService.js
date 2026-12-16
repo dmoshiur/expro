@@ -106,8 +106,8 @@ export const adminService = {
     const safeAdmin = stripPassword(this.normalizeAdmin(admin));
 
     if (sendInvitation) {
-      const smtp = await settingsService.getEffectiveSmtpConfig();
-      if (smtp.enabled && smtp.enableWelcome !== false) {
+      const emailConfig = await settingsService.getEffectiveResendConfig();
+      if (emailConfig.enabled && emailConfig.enableWelcome !== false) {
         await mailService.sendAdminInvitation({
           to: email,
           fullName,
@@ -237,8 +237,8 @@ export const adminService = {
       return data;
     });
 
-    const smtp = await settingsService.getEffectiveSmtpConfig();
-    if (smtp.enabled && user.email) {
+    const emailConfig = await settingsService.getEffectiveResendConfig();
+    if (emailConfig.enabled && user.email) {
       await mailService.sendAdminInvitation({
         to: user.email,
         fullName: user.fullName,
@@ -250,7 +250,7 @@ export const adminService = {
 
     await auditService.log(req, 'Password Reset', { targetId: numericId, adminName: user.fullName });
 
-    return { message: 'Password reset. Temporary password sent via email if SMTP is enabled.' };
+    return { message: 'Password reset. Temporary password sent via email if Resend email is enabled.' };
   },
 
   async recordLogin(user, req, success, rememberMe = false) {
