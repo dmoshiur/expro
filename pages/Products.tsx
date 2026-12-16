@@ -2,18 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { backend } from '../services/backend';
 import { Product } from '../types';
 import { PageHero, Reveal, CtaBand, SmartImage } from '../components/ui';
+import { BrandLoadingScreen } from '../components/BrandLoadingScreen';
 
 export const Products: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let alive = true;
     backend.getProducts().then((data) => {
       if (!alive) return;
       setProducts(data);
-    });
+    }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, []);
 
@@ -31,6 +33,8 @@ export const Products: React.FC = () => {
     });
   }, [products, category, query]);
 
+
+  if (loading) return <BrandLoadingScreen label="Loading products and services" />;
 
   return (
     <div>

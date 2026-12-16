@@ -2,17 +2,21 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { backend } from '../services/backend';
 import { MediaItem, NewsItem } from '../types';
 import { PageHero, Reveal, CtaBand, SmartImage } from '../components/ui';
+import { BrandLoadingScreen } from '../components/BrandLoadingScreen';
 
 export const Media: React.FC = () => {
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [news, setNews] = useState<NewsItem[]>([]);
   const [filter, setFilter] = useState('All');
   const [lightbox, setLightbox] = useState<MediaItem | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let alive = true;
-    backend.getMedia().then((d) => alive && setMedia(d));
-    backend.getNews().then((d) => alive && setNews(d));
+    Promise.all([backend.getMedia(), backend.getNews()]).then(([gallery, articles]) => {
+      if (!alive) return;
+      setMedia(gallery); setNews(articles);
+    }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, []);
 
@@ -37,6 +41,8 @@ export const Media: React.FC = () => {
       document.body.style.overflow = '';
     };
   }, [lightbox]);
+
+  if (loading) return <BrandLoadingScreen label="Loading newsroom and gallery" />;
 
   return (
     <div>

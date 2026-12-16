@@ -175,6 +175,10 @@ export const adminService = {
       return data;
     });
 
+    if (updates.password || updates.status === 'suspended' || updates.role || updates.email) {
+      await db.revokeUserSessions(numericId);
+    }
+
     await auditService.log(req, 'Admin Edited', {
       targetId: numericId,
       changes: Object.keys(updates),
@@ -200,6 +204,7 @@ export const adminService = {
       return data;
     });
 
+    await db.revokeUserSessions(numericId);
     await auditService.log(req, 'Admin Deleted', {
       targetId: numericId,
       targetUsername: deleted?.username,
@@ -210,6 +215,7 @@ export const adminService = {
 
   async suspendAdmin(req, id) {
     return this.updateAdmin(req, id, { status: 'suspended' }).then(async (admin) => {
+      await db.revokeUserSessions(Number(id));
       await auditService.log(req, 'Admin Suspended', { targetId: Number(id) });
       return admin;
     });
@@ -226,31 +232,22 @@ export const adminService = {
 
   async resetAdminPassword(req, id) {
     const numericId = Number(id);
-    const tempPassword = generateTempPassword();
     const user = await this.findRawById(numericId);
     if (!user) throw new Error('Admin not found');
-
-    await db.update(async (data) => {
-      const idx = data.users.findIndex((u) => u.id === numericId);
-      data.users[idx].password = await authService.hashPassword(tempPassword);
-      data.users[idx].forcePasswordChange = true;
-      return data;
-    });
+    if (!user.email) throw new Error('This admin account has no recovery email set');
 
     const emailConfig = await settingsService.getEffectiveResendConfig();
-    if (emailConfig.enabled && user.email) {
-      await mailService.sendAdminInvitation({
-        to: user.email,
-        fullName: user.fullName,
-        username: user.username,
-        tempPassword,
-        loginUrl: `${env.appUrl}/admin/login`,
-      });
+    if (!emailConfig.enabled || emailConfig.enableForgotPassword === false) {
+      throw new Error('Password reset email delivery is not configured');
     }
 
-    await auditService.log(req, 'Password Reset', { targetId: numericId, adminName: user.fullName });
+    const { token } = await authService.issuePasswordResetToken(user.email);
+    const resetUrl = new URL('/admin/reset-password', env.appUrl);
+    resetUrl.searchParams.set('token', token);
+    await mailService.sendPasswordResetLink({ to: user.email, fullName: user.fullName, resetUrl: resetUrl.toString() });
 
-    return { message: 'Password reset. Temporary password sent via email if Resend email is enabled.' };
+    await auditService.log(req, 'Password Reset Link Sent', { targetId: numericId, adminName: user.fullName });
+    return { message: 'A secure password reset link was sent to the admin recovery email.' };
   },
 
   async recordLogin(user, req, success, rememberMe = false) {

@@ -45,7 +45,7 @@ export const ManageCompanies: React.FC = () => {
   const reset = () => { setForm(EMPTY_FORM); setEditingId(null); setImagePreview(''); };
   const startEdit = (company: Company) => {
     setEditingId(company.id);
-    setForm({ name: company.name, slug: company.slug || makeSlug(company.name), short_description: company.short_description || company.shortDescription || '', description: company.description || '', website_url: company.website_url || company.websiteUrl || '', cover_image: company.cover_image || company.coverImage || '', display_order: String(company.display_order ?? 0), is_active: company.is_active !== false, imageFile: null, currentLogo: company.logo_url || company.logo || company.image || '' });
+    setForm({ name: company.name, slug: company.slug || makeSlug(company.name), short_description: company.short_description || company.shortDescription || '', description: company.description || '', website_url: company.website_url || company.websiteUrl || (company as any).website || (company as any).url || '', cover_image: company.cover_image || company.coverImage || '', display_order: String(company.display_order ?? 0), is_active: company.is_active !== false, imageFile: null, currentLogo: company.logo_url || company.logo || company.image || '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

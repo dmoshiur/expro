@@ -35,9 +35,9 @@ const ROUTES = [
   { path: '/about/coordinator', mustContain: ['Coordinator'] },
   { path: '/this-page-does-not-exist', mustContain: ['This page has moved on'] },
   // /admin is a clean entry point and sends unauthenticated visitors to login.
-  { path: '/admin', expectedPath: '/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
+  { path: '/admin', expectedPath: '/admin/login', maintenance: true, mustContain: ['Welcome back', 'Expro Group Management'], minChars: 60 },
   // A compact form, so it legitimately has far less text than the public pages.
-  { path: '/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
+  { path: '/admin/login', maintenance: true, mustContain: ['Welcome back', 'Expro Group Management'], minChars: 60 },
 ];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

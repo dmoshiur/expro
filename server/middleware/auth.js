@@ -1,21 +1,23 @@
 import authService from '../services/authService.js';
+import db from '../database/index.js';
 import adminService from '../services/adminService.js';
 import { hasPermission, ROLES } from '../config/permissions.js';
 import { sendError } from '../utils/response.js';
 
-export const authenticate = (req, res, next) => {
+export const authenticate = async (req, res, next) => {
   try {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return sendError(res, 'Authentication required', 401);
 
-    if (!token) {
-      return sendError(res, 'Authentication required', 401);
+    const payload = authService.verifyToken(token);
+    if (!payload.sessionId || !(await db.isAuthSessionActive(payload.sessionId, payload.userId))) {
+      return sendError(res, 'Session ended. Please sign in again.', 401);
     }
-
-    req.user = authService.verifyToken(token);
-    next();
+    req.user = payload;
+    return next();
   } catch {
-    return sendError(res, 'Invalid or expired token', 401);
+    return sendError(res, 'Invalid or revoked session', 401);
   }
 };
 

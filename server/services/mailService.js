@@ -110,15 +110,35 @@ export const mailService = {
 
   async sendOtpEmail(to, otp, purpose = 'verification') {
     const email = await settingsService.getEffectiveResendConfig();
-    if (!email.enabled || !email.enableOtp) {
+    if (!email.enabled || (purpose !== 'login' && !email.enableOtp)) {
       if (!env.isProduction) {
         logger.warn('email', 'Development OTP email skipped', { to, purpose, otp });
         return { delivered: false, devMode: true };
       }
       throw new Error('OTP email is disabled');
     }
-    const subject = purpose === 'reset' ? 'Expro Group — Password Reset Code' : 'Expro Group — Verification Code';
-    return this.sendWithConfig({ to, subject, text: `Your code is ${otp}. It expires in 5 minutes.`, html: templates.otp(otp, purpose) });
+    const subject = purpose === 'login' ? 'Expro Group — Sign-in verification code' : 'Expro Group — Verification code';
+    return this.sendWithConfig({ to, subject, text: `Your ${purpose === 'login' ? 'sign-in ' : ''}verification code is ${otp}. It expires in 5 minutes.`, html: templates.otp(otp, purpose) });
+  },
+
+  async sendPasswordResetLink({ to, fullName, resetUrl }) {
+    const email = await settingsService.getEffectiveResendConfig();
+    if (!email.enabled || email.enableForgotPassword === false) throw new Error('Password reset email is disabled');
+    return this.sendWithConfig({
+      to,
+      subject: 'Expro Group — Reset your admin password',
+      text: `Hello ${fullName || 'there'},\n\nUse this one-time link to reset your password. It expires in 30 minutes:\n${resetUrl}\n\nIf you did not request this, ignore this message.`,
+      html: templates.passwordResetLink({ fullName, resetUrl }),
+    });
+  },
+
+  async sendPasswordResetSuccess({ to, fullName }) {
+    return this.sendWithConfig({
+      to,
+      subject: 'Expro Group — Password changed',
+      text: `Hello ${fullName || 'there'},\n\nYour admin password has been changed. All existing sign-in sessions have been revoked.`,
+      html: templates.passwordResetSuccess({ fullName }),
+    });
   },
 
   async sendContactFormNotification(messageData) {

@@ -202,26 +202,17 @@ class RealBackend {
     return true;
   }
 
-  async login(username: string, password: string, rememberMe = false): Promise<{ user: User | null; forcePasswordChange?: boolean }> {
-    try {
-      const result = await this.postJson(`${API_URL}/login`, { username, password, rememberMe }, false);
-      const user = result?.user;
-      const token = result?.token;
-
-      if (user) {
-        if (token) localStorage.setItem('authToken', token);
-        localStorage.setItem('currentUser', JSON.stringify(user));
-        if (rememberMe) localStorage.setItem('rememberMe', 'true');
-        return { user, forcePasswordChange: result?.forcePasswordChange };
-      }
-    } catch {
-      const u = MOCK_DATA.users.find(u => u.username === username && u.password === password);
-      if (u) {
-        localStorage.setItem('currentUser', JSON.stringify(u));
-        return { user: u as User };
-      }
+  async login(identifier: string, password: string, otp?: string): Promise<{ user: User | null; otpRequired?: boolean; emailHint?: string; forcePasswordChange?: boolean }> {
+    const result = await this.postJson(`${API_URL}/login`, { identifier, password, otp }, false);
+    const user = result?.user;
+    if (user) {
+      if (!result.token) throw new Error('The secure sign-in session could not be created. Please try again.');
+      localStorage.setItem('authToken', result.token);
+      localStorage.setItem('currentUser', JSON.stringify(user));
+      localStorage.removeItem('rememberMe');
+      return { user, forcePasswordChange: result.forcePasswordChange };
     }
-    return { user: null };
+    return { user: null, otpRequired: Boolean(result?.otpRequired), emailHint: result?.emailHint };
   }
 
   async logoutApi(): Promise<void> {
@@ -233,36 +224,13 @@ class RealBackend {
     this.logout();
   }
 
-  async forgotPassword(email: string): Promise<{ otpSent: boolean }> {
+  async forgotPassword(email: string): Promise<{ requestAccepted: boolean }> {
     const result = await this.postJson(`${API_URL}/forgot-password`, { email }, false);
-    return result || { otpSent: true };
+    return result || { requestAccepted: true };
   }
 
-  async verifyResetOtp(email: string, otp: string): Promise<boolean> {
-    try {
-      await this.postJson(`${API_URL}/verify-otp`, { email, otp, purpose: 'reset' }, false);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async resendOtp(email: string, purpose: 'reset' | 'verification' = 'reset'): Promise<{ otpSent: boolean }> {
-    try {
-      const result = await this.postJson(`${API_URL}/resend-otp`, { email, purpose }, false);
-      return result || { otpSent: false };
-    } catch {
-      return { otpSent: false };
-    }
-  }
-
-  async resetPassword(email: string, otp: string, newPassword: string): Promise<boolean> {
-    try {
-      await this.postJson(`${API_URL}/reset-password`, { email, otp, newPassword }, false);
-      return true;
-    } catch {
-      return false;
-    }
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    await this.postJson(`${API_URL}/reset-password`, { token, newPassword }, false);
   }
 
   logout() {

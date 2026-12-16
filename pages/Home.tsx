@@ -13,6 +13,7 @@ import {
   Director,
 } from '../types';
 import { Reveal, SectionHeading, CountUp, CtaBand, SmartImage } from '../components/ui';
+import { BrandLoadingScreen } from '../components/BrandLoadingScreen';
 
 /* ------------------------------------------------------------------ */
 /* Hero                                                                */
@@ -194,6 +195,7 @@ export const Home: React.FC = () => {
   const [news, setNews] = useState<NewsItem[]>([]);
   const [directors, setDirectors] = useState<Director[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let alive = true;
@@ -213,10 +215,11 @@ export const Home: React.FC = () => {
       setSlides(s); setAbout(a); setServices(sv); setAchievements(ach);
       setCompanies(c); setProducts(p); setNews(n); setDirectors(d); setPartners(pt);
     };
-    load();
+    load().catch(() => {}).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, []);
 
+  if (loading) return <BrandLoadingScreen label="Loading Expro Group" />;
 
   const marqueeItems = partners.length > 0 ? partners : [];
 

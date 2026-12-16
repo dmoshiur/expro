@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { backend } from '../services/backend';
 import { Company } from '../types';
 import { PageHero, CtaBand } from '../components/ui';
+import { BrandLoadingScreen } from '../components/BrandLoadingScreen';
 
 const CARD_BACKGROUNDS = [
   'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=85&w=1100',
@@ -33,6 +34,8 @@ export const Companies: React.FC = () => {
     document.title = 'Our Companies | Expro Group';
   }, []);
 
+  if (loading) return <BrandLoadingScreen label="Loading company portfolio" />;
+
   return (
     <div>
       <PageHero eyebrow="Our Portfolio" title="Companies & subsidiaries" subtitle="A synergy of diverse entities, each specialised — all moving toward the same sustainable future." image="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=80&w=1600" breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Our Companies' }]} />
@@ -44,6 +47,8 @@ export const Companies: React.FC = () => {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {companies.map((company, index) => {
                 const logo = company.logo_url || company.logoUrl || company.image;
+                const rawWebsite = company.website_url || company.websiteUrl || (company as any).website || (company as any).url;
+                const website = typeof rawWebsite === 'string' && /^https?:\/\//i.test(rawWebsite) ? rawWebsite : '';
                 const cover = company.cover_image || company.coverImage || CARD_BACKGROUNDS[index % CARD_BACKGROUNDS.length];
                 return <article key={company.id} className="group relative isolate flex h-[370px] min-w-0 flex-col justify-end overflow-hidden rounded-3xl bg-ink-900 shadow-[0_18px_45px_-26px_rgba(11,27,43,.65)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_28px_60px_-24px_rgba(11,27,43,.55)] focus-within:ring-2 focus-within:ring-brand-400 sm:h-[400px]">
                   <img src={cover} alt="" loading="lazy" className="absolute inset-0 -z-20 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.045]" onError={(event) => { (event.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }} />
@@ -56,7 +61,9 @@ export const Companies: React.FC = () => {
                     {(company.short_description || company.shortDescription) && <p className="mt-2 line-clamp-2 text-sm leading-5 text-white/75">{company.short_description || company.shortDescription}</p>}
                     <div className="mt-5 flex flex-wrap gap-2.5">
                       <Link to={`/companies/${encodeURIComponent(company.slug || '')}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/40 bg-white/10 px-4 text-[13px] font-semibold text-white backdrop-blur transition hover:border-white hover:bg-white hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Company Details <i className="fas fa-arrow-right text-[10px]" aria-hidden /></Link>
-                      {company.website_url && <a href={company.website_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/40 bg-white/10 px-4 text-[13px] font-semibold text-white backdrop-blur transition hover:border-white hover:bg-white hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Visit Website <i className="fas fa-arrow-up-right-from-square text-[10px]" aria-hidden /></a>}
+                      {website
+                        ? <a href={website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/40 bg-white/10 px-4 text-[13px] font-semibold text-white backdrop-blur transition hover:border-white hover:bg-white hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Visit Website <i className="fas fa-arrow-up-right-from-square text-[10px]" aria-hidden /></a>
+                        : <button type="button" disabled title="Add this company’s official URL in Admin → Companies" className="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 px-4 text-[13px] font-semibold text-white/55">Visit Website <i className="fas fa-arrow-up-right-from-square text-[10px]" aria-hidden /></button>}
                     </div>
                   </div>
                 </article>;
