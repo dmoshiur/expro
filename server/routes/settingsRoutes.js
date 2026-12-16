@@ -12,13 +12,20 @@ const emailBody = [
   body('email').isEmail().withMessage('Valid email is required').customSanitizer(sanitizeEmail),
 ];
 
+const resendTestBody = [
+  body('testEmail').isEmail().withMessage('Valid test recipient email is required').customSanitizer(sanitizeEmail),
+  body('resendApiKey').optional({ checkFalsy: true }).isString().isLength({ max: 256 }),
+];
+
 router.get('/settings', authenticate, requirePermission('settings'), settingsController.getSettings);
 router.put('/settings', authenticate, requirePermission('settings'), settingsController.updateSettings);
 router.post(
-  '/settings/test-smtp',
+  '/settings/test-email',
   authenticate,
   requirePermission('settings'),
-  settingsController.testSmtp
+  resendTestBody,
+  validate,
+  settingsController.testEmail
 );
 
 router.post(

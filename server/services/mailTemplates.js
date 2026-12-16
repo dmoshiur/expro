@@ -62,11 +62,11 @@ export const templates = {
        <p>Your admin account has been created successfully. Welcome to the Expro Group management team.</p>`
     ),
 
-  smtpTest: () =>
+  emailTest: () =>
     baseTemplate(
-      'SMTP Test Successful',
-      `<p style="text-align:center;font-size:18px;color:#059669;">✓ SMTP Connected Successfully</p>
-       <p>This is a test email from your Expro Group admin panel. Your SMTP configuration is working correctly.</p>`
+      'Resend Test Successful',
+      `<p style="text-align:center;font-size:18px;color:#059669;">✓ Resend API Connected Successfully</p>
+       <p>This is a test email from your Expro Group admin panel. Resend delivery is working correctly.</p>`
     ),
 
   contactConfirmation: ({ name, subject }) =>

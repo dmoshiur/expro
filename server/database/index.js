@@ -18,7 +18,7 @@ const slugify = (value) => String(value || '').normalize('NFKD').toLowerCase().r
 
 /**
  * Production persistence is Turso/libSQL. EXPRO_DATA_FILE is deliberately a
- * test-only adapter, retained so the existing isolated API/SMTP test suite can
+ * test-only adapter, retained so the isolated API/email test suite can
  * run without provisioning a remote database.
  */
 export class JsonDatabase {
@@ -124,6 +124,12 @@ export class JsonDatabase {
     try { source = JSON.parse(fs.readFileSync(this.filePath, 'utf8')); }
     catch (error) { throw new Error(`JSON migration aborted: ${this.filePath} is invalid JSON (${error.message}). Original is untouched and the backup is retained at ${backup}.`); }
     const data = { ...DEFAULT_DATA, ...source };
+    // Legacy SMTP credentials are intentionally excluded from the active Resend database.
+    // The timestamped source backup above remains available for a controlled rollback.
+    if (data.settings && typeof data.settings === 'object') {
+      const { smtp: _legacySmtp, ...settingsWithoutSmtp } = data.settings;
+      data.settings = settingsWithoutSmtp;
+    }
     const transaction = await this.client.transaction('write');
     try {
       await this.persist(data, transaction);

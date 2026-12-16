@@ -1028,21 +1028,6 @@
     },
     "footer": {
       "copyright": "We are a conglomerate committed to sustainable development, transparency, and quality. Our diverse portfolio drives national progress."
-    },
-    "smtp": {
-      "host": "smtp.gmail.com",
-      "port": 465,
-      "username": "ewf.exprogroup.bd@gmail.com",
-      "passwordEncrypted": "8a850f2fee6e46ddd90a06dd91e86fb3:4630b1147288ffe351abd8655282df89:d77a6707f552d411c619c78c6a7a5dbd9c0516",
-      "encryption": "SSL",
-      "fromEmail": "ewf.exprogroup.bd@gmail.com",
-      "fromName": "Expro Group",
-      "replyTo": "sadikwebdeveloper@gmail.com",
-      "enabled": true,
-      "enableContactForm": true,
-      "enableOtp": true,
-      "enableForgotPassword": true,
-      "enableWelcome": true
     }
   }
 }

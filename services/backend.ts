@@ -364,8 +364,8 @@ class RealBackend {
     return await this.request(`${API_URL}/settings`);
   }
 
-  async updateSettings(settings: Partial<AppSettings>, smtpPassword?: string): Promise<AppSettings> {
-    return await this.putJson(`${API_URL}/settings`, { ...settings, smtpPassword });
+  async updateSettings(settings: Partial<AppSettings>, resendApiKey?: string, clearResendApiKey = false): Promise<AppSettings> {
+    return await this.putJson(`${API_URL}/settings`, { ...settings, resendApiKey, clearResendApiKey });
   }
 
   async setMaintenanceMode(enabled: boolean, message?: string): Promise<AppSettings> {
@@ -377,8 +377,8 @@ class RealBackend {
     });
   }
 
-  async testSmtp(testEmail: string, smtp?: Partial<AppSettings['smtp']>, smtpPassword?: string): Promise<{ success: boolean; message: string }> {
-    return await this.postJson(`${API_URL}/settings/test-smtp`, { testEmail, smtp, smtpPassword });
+  async testEmail(testEmail: string, resendApiKey?: string): Promise<{ success: boolean; message: string }> {
+    return await this.postJson(`${API_URL}/settings/test-email`, { testEmail, resendApiKey });
   }
 
   async uploadLogo(file: File): Promise<{ logoUrl: string }> {

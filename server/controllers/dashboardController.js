@@ -6,7 +6,7 @@ import { sendSuccess } from '../utils/response.js';
 export const dashboardController = {
   async getStats(req, res) {
     const data = await db.getAll();
-    const smtp = mailService.getStartupStatus();
+    const email = mailService.getStartupStatus();
     const cloudinary = cloudinaryService.getStartupStatus();
 
     const recentMessages = (data.messages || []).slice(0, 5);
@@ -22,7 +22,7 @@ export const dashboardController = {
         news: (data.news || []).length,
       },
       system: {
-        smtp,
+        email,
         cloudinary,
         nodeEnv: process.env.NODE_ENV || 'development',
         uptime: process.uptime(),
