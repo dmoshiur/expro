@@ -52,14 +52,32 @@ export const ManageContent: React.FC = () => {
     if (about) setAbout({ ...about, [field]: value });
   };
 
-  const handleLeaderImageUpload = (e: React.ChangeEvent<HTMLInputElement>, field: keyof AboutContent) => {
+  const handleLeaderImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: keyof Pick<AboutContent, 'chairmanImage' | 'mdImage' | 'coordinatorImage'>) => {
     const file = e.target.files?.[0];
-    if (file && about) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAbout({ ...about, [field]: reader.result as string });
-      };
-      reader.readAsDataURL(file);
+    if (!file || !about) return;
+    try {
+      const imageUrl = await backend.uploadLeaderImage(field, file);
+      setAbout((current) => current ? { ...current, [field]: imageUrl } : current);
+      if (field === 'chairmanImage') {
+        setDirectors((current) => current.map((director) => director.position.toLowerCase() === 'chairman' ? { ...director, image: imageUrl } : director));
+      }
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'The image could not be saved.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const removeLeaderImage = async (field: keyof Pick<AboutContent, 'chairmanImage' | 'mdImage' | 'coordinatorImage'>) => {
+    if (!about || !window.confirm('Remove this profile picture? The change will be saved permanently.')) return;
+    try {
+      await backend.removeLeaderImage(field);
+      setAbout((current) => current ? { ...current, [field]: '' } : current);
+      if (field === 'chairmanImage') {
+        setDirectors((current) => current.map((director) => director.position.toLowerCase() === 'chairman' ? { ...director, image: '' } : director));
+      }
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'The image could not be removed.');
     }
   };
 
@@ -223,9 +241,10 @@ export const ManageContent: React.FC = () => {
                     </div>
                     <div>
                          <label className="block font-bold mb-2">Profile Picture</label>
-                         <div className="flex items-center gap-4">
-                             { (about as any)[leader.imgKey] && <img src={(about as any)[leader.imgKey]} className="w-12 h-12 rounded-full object-cover" alt="Thumb"/> }
-                             <input type="file" accept="image/*" onChange={e => handleLeaderImageUpload(e, leader.imgKey)} className="text-sm" />
+                         <div className="flex flex-wrap items-center gap-4">
+                             {(about as any)[leader.imgKey] && <img src={(about as any)[leader.imgKey]} className="h-12 w-12 rounded-full object-cover" alt={`${leader.role} profile preview`} />}
+                             <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => handleLeaderImageUpload(e, leader.imgKey)} className="text-sm" />
+                             {(about as any)[leader.imgKey] && <button type="button" onClick={() => removeLeaderImage(leader.imgKey)} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Remove picture</button>}
                          </div>
                     </div>
                     <div className="md:col-span-2">

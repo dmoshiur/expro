@@ -299,14 +299,14 @@ export const Home: React.FC = () => {
                 <div className="grid lg:grid-cols-12">
                   <div className="relative flex flex-col items-center justify-center gap-5 bg-ink-950 px-8 py-14 text-center lg:col-span-4">
                     <div className="absolute inset-0 bg-mesh-hero opacity-60" aria-hidden />
-                    <div className="relative h-44 w-44 overflow-hidden rounded-full ring-4 ring-brand-500/30">
+                    {about.chairmanImage && <div className="relative h-44 w-44 overflow-hidden rounded-full ring-4 ring-brand-500/30">
                       <img
-                        src={about.chairmanImage || 'https://nexalite-org.github.io/storage/founder.png'}
+                        src={about.chairmanImage}
                         alt={about.chairmanName}
                         className="h-full w-full object-cover"
                         loading="lazy"
                       />
-                    </div>
+                    </div>}
                     <div className="relative">
                       <h3 className="text-xl font-bold text-white">{about.chairmanName}</h3>
                       <p className="mt-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-400">

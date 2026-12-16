@@ -16,26 +16,26 @@ const BASE = 'http://expro.test';
 const BUNDLE = path.join(ROOT, 'tests', '.render-bundle.cjs');
 
 const ROUTES = [
-  { hash: '#/', mustContain: ['Legacy of Excellence', 'impact areas'] },
-  { hash: '#/companies', mustContain: ['Companies & subsidiaries'] },
-  { hash: '#/products', mustContain: ['Products & services'] },
+  { path: '/', mustContain: ['Legacy of Excellence', 'impact areas'] },
+  { path: '/companies', mustContain: ['Companies & subsidiaries'] },
+  { path: '/products', mustContain: ['Products & services'] },
   {
-    hash: '#/products',
+    path: '/products',
     maintenance: true,
     minChars: 120,
     mustContain: ['A little work behind the scenes.', 'Temporary maintenance for testing', 'Administrator sign in'],
     mustNotContain: ['Products & services'],
   },
-  { hash: '#/media', mustContain: ['Media & gallery'] },
-  { hash: '#/contact', mustContain: ['Send a message', 'Get in touch'] },
-  { hash: '#/about/strategies', mustContain: ['Core Principles'] },
-  { hash: '#/about/vision', mustContain: ['Our vision'] },
-  { hash: '#/about/chairman', mustContain: ['Founder & Chairman'] },
-  { hash: '#/about/md', mustContain: ['Managing Director'] },
-  { hash: '#/about/coordinator', mustContain: ['Coordinator'] },
-  { hash: '#/this-page-does-not-exist', mustContain: ['This page has moved on'] },
+  { path: '/media', mustContain: ['Media & gallery'] },
+  { path: '/contact', mustContain: ['Send a message', 'Get in touch'] },
+  { path: '/about/strategies', mustContain: ['Core Principles'] },
+  { path: '/about/vision', mustContain: ['Our vision'] },
+  { path: '/about/chairman', mustContain: ['Founder & Chairman'] },
+  { path: '/about/md', mustContain: ['Managing Director'] },
+  { path: '/about/coordinator', mustContain: ['Coordinator'] },
+  { path: '/this-page-does-not-exist', mustContain: ['This page has moved on'] },
   // A compact form, so it legitimately has far less text than the public pages.
-  { hash: '#/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
+  { path: '/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
 ];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,7 +52,7 @@ const check = (name, fn) => {
   }
 };
 
-const makeDom = (hash, maintenance = false) => {
+const makeDom = (path, maintenance = false) => {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', (e) => errors.push(`jsdomError: ${e.message}`));
@@ -65,7 +65,7 @@ const makeDom = (hash, maintenance = false) => {
   const dom = new JSDOM(
     `<!DOCTYPE html><html><body><div id="root"></div></body></html>`,
     {
-      url: `${BASE}/${hash}`,
+      url: `${BASE}${path}`,
       runScripts: 'outside-only',
       pretendToBeVisual: true,
       virtualConsole,
@@ -97,6 +97,7 @@ const makeDom = (hash, maintenance = false) => {
     if (url.pathname === '/api/config') data = config;
     else if (url.pathname === '/api/about') data = about;
     else if (url.pathname === '/api/slides') data = [{ id: 1, image: '', subtitle: 'WELCOME TO EXPRO GROUP', title: 'Legacy of Excellence', description: 'Building lasting value through responsible growth.', buttonText: 'Discover More', link: '/about' }];
+    else if (url.pathname === '/api/companies') data = [{ id: 1, name: 'Expro Test Subsidiary', slug: 'expro-test-subsidiary', short_description: 'Fixture company.', description: '', website_url: 'https://example.org', logo_url: '', cover_image: '', is_active: true }];
     else if (url.pathname === '/api/services') data = [{ id: 1, title: 'Responsible growth', description: 'Building value for the long term.', icon: 'fa-seedling' }];
     else if (url.pathname === '/api/check-setup') data = { needsSetup: false };
     else if (url.pathname === '/api/settings') data = {};
@@ -141,11 +142,11 @@ const run = async () => {
   console.log(`rendering with deterministic API fixtures\n`);
 
   for (const route of ROUTES) {
-    const { dom, window, errors } = makeDom(route.hash, route.maintenance);
+    const { dom, window, errors } = makeDom(route.path, route.maintenance);
     try {
       window.eval(bundleSource);
     } catch (err) {
-      console.log(`  FAIL ${route.hash}\n       bundle threw: ${err.message}`);
+      console.log(`  FAIL ${route.path}\n       bundle threw: ${err.message}`);
       process.exitCode = 1;
       continue;
     }
@@ -156,14 +157,27 @@ const run = async () => {
     const text = window.document.body.textContent || '';
     const headings = [...window.document.querySelectorAll('h1,h2,h3')].map((h) => h.textContent.trim()).filter(Boolean);
 
-    check(`${route.hash} renders`, () => {
+    check(`${route.path} renders`, () => {
       const min = route.minChars ?? 200;
       assert.ok(text.length > min, `page body is nearly empty (${text.length} chars, expected > ${min})`);
       assert.ok(headings.length > 0, 'no headings rendered');
     });
+    check(`${route.path} uses a clean path without hash routing`, () => {
+      assert.equal(window.location.pathname, route.path);
+      assert.equal(window.location.hash, '');
+    });
+
+    if (route.path === '/companies') {
+      check('company cards render an official website button when a custom URL is saved', () => {
+        const link = window.document.querySelector('a[href="https://example.org"]');
+        assert.ok(link, 'expected the custom company website link');
+        assert.match(link.textContent, /Visit Website/i);
+        assert.equal(link.getAttribute('target'), '_blank');
+      });
+    }
 
     for (const needle of route.mustContain) {
-      check(`${route.hash} contains "${needle}"`, () => {
+      check(`${route.path} contains "${needle}"`, () => {
         assert.ok(
           text.toLowerCase().includes(needle.toLowerCase()),
           `expected to find "${needle}"`
@@ -172,7 +186,7 @@ const run = async () => {
     }
 
     for (const needle of route.mustNotContain || []) {
-      check(`${route.hash} excludes "${needle}"`, () => {
+      check(`${route.path} excludes "${needle}"`, () => {
         assert.ok(
           !text.toLowerCase().includes(needle.toLowerCase()),
           `did not expect to find "${needle}"`
@@ -180,7 +194,7 @@ const run = async () => {
       });
     }
 
-    check(`${route.hash} has no console/jsdom errors`, () => {
+    check(`${route.path} has no console/jsdom errors`, () => {
       assert.deepEqual(errors, [], errors.join('\n'));
     });
 

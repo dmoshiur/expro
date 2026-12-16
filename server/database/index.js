@@ -84,6 +84,14 @@ export class TursoDatabase {
   }
 
   async seedCompanies() {
+    // Seed the initial portfolio only once. Re-running this on every boot was
+    // resurrecting companies deliberately deleted in Admin after a restart.
+    const seeded = await this.client.execute({
+      sql: 'SELECT version FROM schema_migrations WHERE version = ?',
+      args: ['seed-companies-v1'],
+    });
+    if (seeded.rows.length) return;
+
     const names = [
       'Expro Bangladesh PLC.', 'Expro Specialized Hospital Ltd.', 'Expro Cold Store Ltd.',
       'Expro Super Plaza.', 'Expro Filling Station.', 'Expro Agro Ltd.', 'Expro Super Shop.',
@@ -93,7 +101,7 @@ export class TursoDatabase {
     const known = new Map(existing.rows.map((row) => [String(row.name).replace(/[.]$/, '').toLowerCase(), row]));
     const staleSeedNames = new Set(['expro welfare foundation', 'expro global child academy', 'expro energy']);
     const oldSeeds = existing.rows.filter((row) => staleSeedNames.has(String(row.name).toLowerCase()));
-    if (oldSeeds.length) console.info(`Superseding legacy company seed records (retained in the JSON migration backup): ${oldSeeds.map((row) => row.name).join(', ')}`);
+    if (oldSeeds.length) console.info(`Removing superseded legacy company seed records: ${oldSeeds.map((row) => row.name).join(', ')}`);
     const numericIds = existing.rows.map((row) => Number(row.id)).filter(Number.isFinite);
     let nextId = Math.max(0, ...numericIds) + 1;
     const commands = oldSeeds.map((row) => ({ sql: 'DELETE FROM companies WHERE id = ?', args: [row.id] }));
@@ -117,7 +125,11 @@ export class TursoDatabase {
       };
       commands.push(this.companyUpsert(item));
     });
-    if (commands.length) await this.client.batch(commands, 'write');
+    commands.push({
+      sql: 'INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)',
+      args: ['seed-companies-v1', new Date().toISOString()],
+    });
+    await this.client.batch(commands, 'write');
   }
 
   companyUpsert(item) {

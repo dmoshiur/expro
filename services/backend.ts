@@ -458,7 +458,18 @@ class RealBackend {
   }
 
   async updateAboutContent(content: AboutContent): Promise<void> {
-    try { await this.putJson(`${API_URL}/about`, content); } catch { }
+    await this.putJson(`${API_URL}/about`, content);
+  }
+
+  async uploadLeaderImage(field: keyof Pick<AboutContent, 'chairmanImage' | 'mdImage' | 'coordinatorImage'>, file: File): Promise<string> {
+    const form = new FormData();
+    form.append('image', file);
+    const result = await this.uploadForm(`${API_URL}/about/${field}/image`, form);
+    return result.imageUrl;
+  }
+
+  async removeLeaderImage(field: keyof Pick<AboutContent, 'chairmanImage' | 'mdImage' | 'coordinatorImage'>): Promise<void> {
+    await this.request(`${API_URL}/about/${field}/image`, { method: 'DELETE' });
   }
 
   async getCompanies(): Promise<Company[]> {
@@ -599,7 +610,7 @@ class RealBackend {
   }
 
   async updateDirector(id: number, item: any): Promise<void> {
-    try { await this.putJson(`${API_URL}/directors/${id}`, item); } catch {}
+    await this.putJson(`${API_URL}/directors/${id}`, item);
   }
 
   async deleteDirector(id: number): Promise<void> {
