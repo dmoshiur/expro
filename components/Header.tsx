@@ -129,10 +129,7 @@ export const Header: React.FC = () => {
                 <i className={s.icon} aria-hidden />
               </a>
             ))}
-            <span className="h-3.5 w-px bg-white/15" aria-hidden />
-            <Link to="/admin/login" className="flex items-center gap-1.5 text-ink-300 transition hover:text-white">
-              <i className="fas fa-lock text-[10px]" aria-hidden /> Admin
-            </Link>
+
           </div>
         </div>
       </div>

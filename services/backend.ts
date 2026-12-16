@@ -74,9 +74,15 @@ const MOCK_DATA = {
     { "id": 2, "title": "Award for Best Exporter 2024", "content": "We have been recognized by the Ministry of Commerce for our outstanding contribution to national exports.", "date": "2025-01-20", "image": "https://images.unsplash.com/photo-1531545514256-b1400bc00f31?auto=format&fit=crop&w=600&q=80" }
   ],
   companies: [
-    { "id": 1, "name": "Expro Bangladesh PLC", "description": "The flagship entity leading the national industrial sector with innovation.", "icon": "fa-industry", "image": "" },
-    { "id": 2, "name": "Expro Welfare Foundation", "description": "Dedicated to social welfare, education, and humanity across the nation.", "icon": "fa-hand-holding-heart", "image": "" },
-    { "id": 3, "name": "Expro Global Child Academy", "description": "Shaping the future generation with world-class education systems.", "icon": "fa-graduation-cap", "image": "" }
+    { id: 1, name: "Expro Bangladesh PLC.", slug: "expro-bangladesh-plc", short_description: "", description: "", logo_url: "", website_url: "", display_order: 10, is_active: true, icon: "fa-building", image: "" },
+    { id: 2, name: "Expro Specialized Hospital Ltd.", slug: "expro-specialized-hospital-ltd", short_description: "", description: "", logo_url: "", website_url: "", display_order: 20, is_active: true, icon: "fa-building", image: "" },
+    { id: 3, name: "Expro Cold Store Ltd.", slug: "expro-cold-store-ltd", short_description: "", description: "", logo_url: "", website_url: "", display_order: 30, is_active: true, icon: "fa-building", image: "" },
+    { id: 4, name: "Expro Super Plaza.", slug: "expro-super-plaza", short_description: "", description: "", logo_url: "", website_url: "", display_order: 40, is_active: true, icon: "fa-building", image: "" },
+    { id: 5, name: "Expro Filling Station.", slug: "expro-filling-station", short_description: "", description: "", logo_url: "", website_url: "", display_order: 50, is_active: true, icon: "fa-building", image: "" },
+    { id: 6, name: "Expro Agro Ltd.", slug: "expro-agro-ltd", short_description: "", description: "", logo_url: "", website_url: "", display_order: 60, is_active: true, icon: "fa-building", image: "" },
+    { id: 7, name: "Expro Super Shop.", slug: "expro-super-shop", short_description: "", description: "", logo_url: "", website_url: "", display_order: 70, is_active: true, icon: "fa-building", image: "" },
+    { id: 8, name: "Expro Builders & Properties Ltd.", slug: "expro-builders-properties-ltd", short_description: "", description: "", logo_url: "", website_url: "", display_order: 80, is_active: true, icon: "fa-building", image: "" },
+    { id: 9, name: "Expro Sweet Dreams Park & Resort.", slug: "expro-sweet-dreams-park-resort", short_description: "", description: "", logo_url: "", website_url: "", display_order: 90, is_active: true, icon: "fa-building", image: "" }
   ],
   achievements: [
     { "id": 1, "title": "25+ Years Experience", "image": "" },
@@ -454,22 +460,25 @@ class RealBackend {
   }
 
   async getCompanies(): Promise<Company[]> {
-    try {
-      const data = await this.request(`${API_URL}/companies`, { headers: {} });
-      return Array.isArray(data) ? data : [];
-    } catch { return []; }
+    const data = await this.request(`${API_URL}/companies`, { headers: {} });
+    return Array.isArray(data) ? data : [];
+  }
+
+  async getManagedCompanies(): Promise<Company[]> {
+    const data = await this.request(`${API_URL}/admin/companies`);
+    return Array.isArray(data) ? data : [];
   }
 
   async addCompany(formData: FormData): Promise<void> {
-    try { await this.uploadForm(`${API_URL}/companies`, formData); } catch { }
+    await this.uploadForm(`${API_URL}/companies`, formData);
   }
 
   async updateCompany(id: number, formData: FormData): Promise<void> {
-    try { await this.uploadForm(`${API_URL}/companies/${id}`, formData, 'PUT'); } catch {}
+    await this.uploadForm(`${API_URL}/companies/${id}`, formData, 'PUT');
   }
 
   async deleteCompany(id: number): Promise<void> {
-    try { await this.request(`${API_URL}/companies/${id}`, { method: 'DELETE' }); } catch { }
+    await this.request(`${API_URL}/companies/${id}`, { method: 'DELETE' });
   }
 
   async getProducts(): Promise<Product[]> {

@@ -29,3 +29,5 @@ tests/.render-bundle.cjs
 
 # Runtime data & uploads
 logs/
+data.json.backup-*
+uploads/*.webp

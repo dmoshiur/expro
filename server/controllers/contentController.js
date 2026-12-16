@@ -5,7 +5,6 @@ import otpService from '../services/otpService.js';
 import settingsService from '../services/settingsService.js';
 import mailService from '../services/mailService.js';
 import imageService from '../services/imageService.js';
-import cloudinaryService from '../services/cloudinaryService.js';
 import { UAParser } from 'ua-parser-js';
 import { sendSuccess, sendError, stripPassword, stripPasswords } from '../utils/response.js';
 import { sanitizeObject } from '../utils/sanitize.js';
@@ -28,7 +27,8 @@ export const contentController = {
   async getPublicCollection(req, res) {
     const { key } = req.params;
     const data = await db.getAll();
-    const value = data[key] || (key === 'config' || key === 'about' ? {} : []);
+    let value = data[key] || (key === 'config' || key === 'about' ? {} : []);
+    if (key === 'companies') value = value.filter((company) => company.is_active !== false && company.isActive !== false).sort((a, b) => Number(a.display_order ?? a.displayOrder ?? 0) - Number(b.display_order ?? b.displayOrder ?? 0));
     return sendSuccess(res, `${key} retrieved`, value);
   },
 
@@ -39,6 +39,52 @@ export const contentController = {
       return sendSuccess(res, 'Users retrieved', stripPasswords(data.users || []));
     }
     return sendSuccess(res, `${key} retrieved`, data[key] || []);
+  },
+
+  async getAdminCompanies(_req, res) {
+    const data = await db.getAll();
+    const companies = [...(data.companies || [])].sort((a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0));
+    return sendSuccess(res, 'Companies retrieved', companies);
+  },
+
+  async saveCompany(req, res) {
+    const data = await db.getAll();
+    const id = req.params.id ? Number(req.params.id) : Date.now();
+    const previous = (data.companies || []).find((company) => Number(company.id) === id);
+    if (req.params.id && !previous) return sendError(res, 'Company not found', 404);
+    const input = sanitizeObject(req.body, 4000);
+    const name = String(input.name || '').trim();
+    const slug = String(input.slug || name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')).trim();
+    if (!name || !slug) return sendError(res, 'Company name and slug are required', 400);
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return sendError(res, 'Slug must use lowercase letters, numbers, and hyphens', 400);
+    const websiteUrl = String(input.website_url ?? input.websiteUrl ?? '').trim();
+    if (websiteUrl) {
+      try { const parsed = new URL(websiteUrl); if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname.includes('.')) throw new Error('invalid'); }
+      catch { return sendError(res, 'Enter a valid official website URL beginning with https:// or http://', 400); }
+    }
+    const imageUrl = await uploadFile(req.file, 'companies', previous?.logo_url || previous?.image || '');
+    const item = {
+      ...previous,
+      id,
+      name,
+      slug,
+      short_description: String(input.short_description ?? input.shortDescription ?? '').trim(),
+      description: String(input.description ?? '').trim(),
+      logo_url: imageUrl,
+      image: imageUrl,
+      logo: imageUrl,
+      website_url: websiteUrl,
+      display_order: Number.isFinite(Number(input.display_order)) ? Number(input.display_order) : 0,
+      is_active: input.is_active === undefined ? (previous?.is_active ?? true) : ['true', '1', true, 1].includes(input.is_active),
+      icon: previous?.icon || 'fa-building',
+      created_at: previous?.created_at || new Date().toISOString(),
+    };
+    const current = data.companies || [];
+    const duplicate = current.find((company) => company.slug === slug && Number(company.id) !== id);
+    if (duplicate) return sendError(res, 'A company already uses this slug', 409);
+    data.companies = previous ? current.map((company) => Number(company.id) === id ? item : company) : [...current, item];
+    await db.save(data);
+    return sendSuccess(res, previous ? 'Company updated' : 'Company created', item, previous ? 200 : 201);
   },
 
   async updateConfig(req, res) {
@@ -213,7 +259,7 @@ export const contentController = {
 
     if (item) {
       const url = item.image || item.logo;
-      if (url) await cloudinaryService.deleteByUrl(url);
+      if (url) await imageService.delete(url);
     }
 
     await db.update(async (d) => {

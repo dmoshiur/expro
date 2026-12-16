@@ -134,7 +134,7 @@ export const Footer: React.FC = () => {
             <ul className="mt-6 space-y-3.5 text-[14px]">
               {companies.map((company) => (
                 <li key={company.id}>
-                  <Link to="/companies" className="group flex items-start gap-3 transition-colors hover:text-brand-300">
+                  <Link to={company.slug ? `/companies/${company.slug}` : '/companies'} className="group flex items-start gap-3 transition-colors hover:text-brand-300">
                     <i className={`fas ${company.icon || 'fa-building'} mt-1 w-3 text-[11px] text-brand-500/80`} aria-hidden />
                     <span className="leading-snug">{company.name}</span>
                   </Link>
@@ -204,9 +204,7 @@ export const Footer: React.FC = () => {
           <div className="flex items-center gap-6">
             <Link to="/contact" className="transition-colors hover:text-white">Privacy Policy</Link>
             <Link to="/contact" className="transition-colors hover:text-white">Terms of Use</Link>
-            <Link to="/admin/login" className="flex items-center gap-1.5 transition-colors hover:text-white">
-              <i className="fas fa-shield-halved text-[10px]" aria-hidden /> Admin
-            </Link>
+
           </div>
         </div>
       </div>

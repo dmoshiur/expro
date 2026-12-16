@@ -140,10 +140,36 @@ server/
   middleware/         auth, validation, rate limits, errors
   routes/             route table
   services/           mail, settings, auth, crypto, cloudinary, logging
-  database/           JSON store (swap for a real DB behind this interface)
+  database/           Turso/libSQL adapter, schema migration and JSON import
 pages/                public site + about sub-pages
 pages/admin/          admin panel
 components/           header, footer, preloader, shared UI primitives
 tests/                SMTP, API and render suites
-data.json             runtime content store
+data.json             legacy migration source and recovery backup
 ```
+
+## Turso database setup and JSON migration
+
+Production persistence uses Turso/libSQL through `@libsql/client`. Configure these **server-only** environment values before starting the server:
+
+```dotenv
+TURSO_DATABASE_URL=libsql://<database>-<organization>.turso.io
+TURSO_AUTH_TOKEN=<Turso auth token>
+```
+
+Create the database and token in the Turso dashboard or with the Turso CLI. Do not add a `VITE_` prefix, commit a token, or expose these values to client code. The database identity needs permission to create tables and indexes during the first startup. Retain the existing `JWT_SECRET` value from the current deployment: the same key decrypts stored SMTP credentials, so rotating it can make the existing SMTP password unreadable.
+
+Install dependencies and run the explicit migration before switching production traffic:
+
+```bash
+npm install
+npm run migrate:database
+```
+
+The migration creates the relational schema and indexes, then imports the root `data.json` into Turso exactly once. It creates a timestamped `data.json.backup-*` copy before importing, validates collection counts, and leaves both the source and its backup in place. The backup filename is Git-ignored intentionally; keep a separate secured copy as part of the deployment backup process. If migration validation fails, startup fails closed and the original data is not deleted. Investigate the reported table/count issue before retrying. The app also performs this initialization on startup for deployments that do not run the explicit command first.
+
+After successful migration, start the service with `npm start`. `npm run dev` remains the local client/server workflow. `EXPRO_DATA_FILE` is reserved for isolated legacy API tests; it is not a production persistence option. Existing SMTP settings, including their encrypted password, are transferred as stored; no encryption key rotation is performed.
+
+Company website URLs are intentionally blank unless supplied by an administrator. Company logos can be stored in the configured Cloudinary account; without Cloudinary credentials, validated uploads are normalized to WebP and stored in the existing `uploads/` directory.
+
+See `.env.example` for all SMTP, Cloudinary, JWT, and Turso configuration keys.

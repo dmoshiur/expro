@@ -7,6 +7,7 @@ import { Home } from './pages/Home';
 import { Products } from './pages/Products';
 import { Contact } from './pages/Contact';
 import { Companies } from './pages/Companies';
+import { CompanyDetails } from './pages/CompanyDetails';
 import { Media } from './pages/Media';
 import { backend } from './services/backend';
 import { Maintenance } from './pages/Maintenance';
@@ -118,6 +119,7 @@ function App() {
           <Route path="/products" element={<Products />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/companies" element={<Companies />} />
+          <Route path="/companies/:slug" element={<CompanyDetails />} />
           <Route path="/media" element={<Media />} />
           <Route path="*" element={<NotFound />} />
         </Route>
