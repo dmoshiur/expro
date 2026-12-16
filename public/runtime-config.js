@@ -1,2 +1,2 @@
-// Development/static-host fallback. The Express server provides runtime values in production.
+// Vite development fallback; the production Express service serves the current DB-backed config.
 window.__EXPRO_CONFIG__ = {};

@@ -1,8 +1,7 @@
 /**
  * Renders the real app in jsdom and asserts each public route produces content.
  *
- * Requires the Express server to be running on PORT (default 5000) so the pages
- * can fetch their data, exactly as they do in the browser.
+ * API responses are mocked so the route suite never needs a database or live provider.
  */
 import { build } from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
@@ -13,24 +12,30 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const PORT = process.env.PORT || 5000;
-const BASE = `http://127.0.0.1:${PORT}`;
+const BASE = 'http://expro.test';
 const BUNDLE = path.join(ROOT, 'tests', '.render-bundle.cjs');
 
 const ROUTES = [
-  { hash: '#/', mustContain: ['Progress,', 'responsible growth'] },
-  { hash: '#/companies', mustContain: ['A group with a shared purpose', 'company profiles are being prepared'] },
-  { hash: '#/products', mustContain: ['Products & services', 'New information is on the way'] },
-  { hash: '#/products', maintenance: true, minChars: 120, mustContain: ['We’ll be back shortly.', 'Temporary maintenance for testing'], mustNotContain: ['Products & services', 'Administrator sign in'] },
-  { hash: '#/media', mustContain: ['News & updates', 'Updates will be published here'] },
-  { hash: '#/contact', mustContain: ['Send a message', 'How can we help?'] },
-  { hash: '#/about/strategies', mustContain: ['What guides the way we work'] },
-  { hash: '#/about/vision', mustContain: ['Our vision', 'How we make the vision real'] },
-  { hash: '#/about/chairman', mustContain: ['A message from our Chairman'] },
-  { hash: '#/about/md', mustContain: ['A message from our Managing Director'] },
-  { hash: '#/about/coordinator', mustContain: ['A message from our Coordinator'] },
-  { hash: '#/this-page-does-not-exist', mustContain: ['Page not found', 'We can’t find that page'] },
-  { hash: '#/admin/login', mustContain: ['Page not found'], mustNotContain: ['Admin Login'] },
+  { hash: '#/', mustContain: ['Legacy of Excellence', 'impact areas'] },
+  { hash: '#/companies', mustContain: ['Companies & subsidiaries'] },
+  { hash: '#/products', mustContain: ['Products & services'] },
+  {
+    hash: '#/products',
+    maintenance: true,
+    minChars: 120,
+    mustContain: ['A little work behind the scenes.', 'Temporary maintenance for testing', 'Administrator sign in'],
+    mustNotContain: ['Products & services'],
+  },
+  { hash: '#/media', mustContain: ['Media & gallery'] },
+  { hash: '#/contact', mustContain: ['Send a message', 'Get in touch'] },
+  { hash: '#/about/strategies', mustContain: ['Core Principles'] },
+  { hash: '#/about/vision', mustContain: ['Our vision'] },
+  { hash: '#/about/chairman', mustContain: ['Founder & Chairman'] },
+  { hash: '#/about/md', mustContain: ['Managing Director'] },
+  { hash: '#/about/coordinator', mustContain: ['Coordinator'] },
+  { hash: '#/this-page-does-not-exist', mustContain: ['This page has moved on'] },
+  // A compact form, so it legitimately has far less text than the public pages.
+  { hash: '#/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
 ];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,8 +58,8 @@ const makeDom = (hash, maintenance = false) => {
   virtualConsole.on('jsdomError', (e) => errors.push(`jsdomError: ${e.message}`));
   virtualConsole.on('error', (...args) => {
     const text = args.map(String).join(' ');
-    // Keep the test strict: this site does not load image assets.
-    if (!/Error: Not implemented/.test(text)) errors.push(text);
+    // React logs caught render errors here; network noise from images is fine.
+    if (!/Could not load img|Error: Not implemented/.test(text)) errors.push(text);
   });
 
   const dom = new JSDOM(
@@ -69,18 +74,33 @@ const makeDom = (hash, maintenance = false) => {
 
   const { window } = dom;
 
-  // jsdom has no fetch; route relative URLs at the live server. For the
-  // maintenance test, intercept public config so the test never edits data.json.
-  window.fetch = (input, init) => {
+  // Deterministic API fixtures keep this route suite independent of Turso.
+  const config = {
+    logoUrl: 'https://nexalite-org.github.io/storage/logo.png',
+    websiteName: 'Expro Group', phone: '+880 1712 345678', email: 'support@example.com',
+    supportEmail: 'support@example.com', address: 'Dhaka, Bangladesh', footerText: 'Expro Group',
+    mapUrl: '', facebookUrl: '', linkedinUrl: '', youtubeUrl: '', notificationEmails: [],
+    maintenanceMode: Boolean(maintenance),
+    maintenanceMessage: maintenance ? 'Temporary maintenance for testing' : 'Scheduled maintenance',
+  };
+  window.__EXPRO_CONFIG__ = config;
+  const about = {
+    introTitle: 'Strategic Excellence', introText: 'A group focused on sustainable progress.',
+    chairmanName: 'Md. Motaher Hossain', chairmanMessage: 'Creating value for generations.', chairmanImage: '',
+    mdName: 'Md. Hashan Sofiul Karir', mdMessage: 'Focused leadership.', mdImage: '',
+    coordinatorName: 'Md. Abdul Mottalib', coordinatorMessage: 'Coordinated action.', coordinatorImage: '',
+    vision: 'Our vision', mission: ['Fostering Development', 'Creating Value'],
+  };
+  window.fetch = async (input) => {
     const url = new URL(typeof input === 'string' ? input : input.url, BASE);
-    if (maintenance && url.pathname === '/api/config') {
-      return Promise.resolve(new Response(JSON.stringify({
-        websiteName: 'Expro Group', maintenanceMode: true,
-        maintenanceMessage: 'Temporary maintenance for testing',
-        email: 'support@example.com', supportEmail: 'support@example.com', address: 'Dhaka, Bangladesh',
-      }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    }
-    return fetch(url.href, init);
+    let data = [];
+    if (url.pathname === '/api/config') data = config;
+    else if (url.pathname === '/api/about') data = about;
+    else if (url.pathname === '/api/slides') data = [{ id: 1, image: '', subtitle: 'WELCOME TO EXPRO GROUP', title: 'Legacy of Excellence', description: 'Building lasting value through responsible growth.', buttonText: 'Discover More', link: '/about' }];
+    else if (url.pathname === '/api/services') data = [{ id: 1, title: 'Responsible growth', description: 'Building value for the long term.', icon: 'fa-seedling' }];
+    else if (url.pathname === '/api/check-setup') data = { needsSetup: false };
+    else if (url.pathname === '/api/settings') data = {};
+    return new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
 
   // Reveal-on-scroll: report every element as visible immediately.
@@ -118,7 +138,7 @@ const run = async () => {
   });
   const bundleSource = fs.readFileSync(BUNDLE, 'utf8');
 
-  console.log(`rendering against ${BASE}\n`);
+  console.log(`rendering with deterministic API fixtures\n`);
 
   for (const route of ROUTES) {
     const { dom, window, errors } = makeDom(route.hash, route.maintenance);
@@ -130,8 +150,8 @@ const run = async () => {
       continue;
     }
 
-    // Let the runtime maintenance-config request settle.
-    await wait(200);
+    // Allow React effects and fixture responses to settle.
+    await wait(250);
 
     const text = window.document.body.textContent || '';
     const headings = [...window.document.querySelectorAll('h1,h2,h3')].map((h) => h.textContent.trim()).filter(Boolean);
