@@ -1,5 +1,34 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { ABOUT_CONTENT } from '../../services/siteContent';
-import { PageHero } from '../../components/ui';
-export const Chairman: React.FC = () => <div><PageHero eyebrow="Leadership" title="A message from our Chairman" subtitle="The principles that guide Expro Group." breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Leadership' }, { label: 'Chairman' }]} /><section className="section-pad"><div className="container-x max-w-4xl"><div className="rounded-3xl bg-[#f5f8f7] p-7 sm:p-12"><span className="text-4xl text-emerald-800">“</span><blockquote className="mt-2 text-2xl font-medium leading-relaxed text-ink-950 sm:text-3xl">{ABOUT_CONTENT.chairmanMessage}</blockquote><p className="mt-8 font-bold text-ink-950">{ABOUT_CONTENT.chairmanName}</p><p className="mt-1 text-xs font-semibold uppercase tracking-widest text-slate-500">Chairman, Expro Group</p></div><Link to="/about/strategies" className="mt-8 inline-flex items-center gap-2 text-sm font-bold text-emerald-800">Our strategy <i className="fas fa-arrow-right text-[10px]"/></Link></div></section></div>;
+import React, { useEffect, useState } from 'react';
+import { backend } from '../../services/backend';
+import { AboutContent } from '../../types';
+import { LeaderMessage } from './LeaderMessage';
+
+export const Chairman: React.FC = () => {
+  const [content, setContent] = useState<AboutContent | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    backend.getAboutContent().then((c) => {
+      if (!alive) return;
+      setContent(c);
+    });
+    return () => { alive = false; };
+  }, []);
+
+  return (
+    <LeaderMessage
+      name={content?.chairmanName ?? ""}
+      role="Founder & Chairman"
+      message={content?.chairmanMessage ?? ""}
+      image={content?.chairmanImage ?? ""}
+      heroTitle="A message from our Chairman"
+      heroSubtitle="On responsibility, people and building value that outlasts us."
+      heroImage="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&q=80&w=1600"
+      related={[
+        { label: 'MD’s Message', to: '/about/md' },
+        { label: 'Coordinator’s Message', to: '/about/coordinator' },
+        { label: 'Vision & Mission', to: '/about/vision' },
+      ]}
+    />
+  );
+};
