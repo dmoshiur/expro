@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Outlet, useLocation, Link } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet, useLocation, Link, Navigate } from 'react-router-dom';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { BackToTop } from './components/ui';
@@ -118,6 +118,7 @@ function App() {
         <Route path="/admin/setup" element={<Setup />} />
 
         <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="messages" element={<ManageMessages />} />
           <Route path="visitors" element={<VisitorStats />} />

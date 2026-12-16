@@ -34,6 +34,8 @@ const ROUTES = [
   { path: '/about/md', mustContain: ['Managing Director'] },
   { path: '/about/coordinator', mustContain: ['Coordinator'] },
   { path: '/this-page-does-not-exist', mustContain: ['This page has moved on'] },
+  // /admin is a clean entry point and sends unauthenticated visitors to login.
+  { path: '/admin', expectedPath: '/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
   // A compact form, so it legitimately has far less text than the public pages.
   { path: '/admin/login', maintenance: true, mustContain: ['Admin Login', 'Expro Group Management'], minChars: 60 },
 ];
@@ -163,7 +165,7 @@ const run = async () => {
       assert.ok(headings.length > 0, 'no headings rendered');
     });
     check(`${route.path} uses a clean path without hash routing`, () => {
-      assert.equal(window.location.pathname, route.path);
+      assert.equal(window.location.pathname, route.expectedPath || route.path);
       assert.equal(window.location.hash, '');
     });
 
