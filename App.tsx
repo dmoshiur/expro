@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Outlet, useLocation, Link, Navi
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { BackToTop } from './components/ui';
+import { BrandLoadingScreen } from './components/BrandLoadingScreen';
 import { Home } from './pages/Home';
 import { Products } from './pages/Products';
 import { Contact } from './pages/Contact';
@@ -22,6 +23,7 @@ import { Coordinator } from './pages/about/Coordinator';
 
 // Admin
 import { Login } from './pages/admin/Login';
+import { ResetPassword } from './pages/admin/ResetPassword';
 import { Setup } from './pages/admin/Setup';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { Dashboard } from './pages/admin/Dashboard';
@@ -49,6 +51,9 @@ const PublicLayout = () => {
   const [siteConfig, setSiteConfig] = React.useState<SiteConfig | null>(() =>
     typeof window !== 'undefined' ? window.__EXPRO_CONFIG__ || null : null
   );
+  const [configLoading, setConfigLoading] = React.useState(() =>
+    typeof window === 'undefined' || !window.__EXPRO_CONFIG__
+  );
 
   useEffect(() => {
     let alive = true;
@@ -56,10 +61,13 @@ const PublicLayout = () => {
       if (!alive) return;
       setSiteConfig(config);
       if (!config.maintenanceMode) backend.trackVisit();
-    });
+    }).catch(() => {
+      if (alive && !siteConfig) setSiteConfig({ maintenanceMode: false } as SiteConfig);
+    }).finally(() => { if (alive) setConfigLoading(false); });
     return () => { alive = false; };
   }, []);
 
+  if (configLoading) return <BrandLoadingScreen label="Preparing your Expro experience" />;
   if (siteConfig?.maintenanceMode) return <Maintenance config={siteConfig} />;
 
   return (
@@ -116,6 +124,7 @@ function App() {
         {/* Admin Routes */}
         <Route path="/admin/login" element={<Login />} />
         <Route path="/admin/setup" element={<Setup />} />
+        <Route path="/admin/reset-password" element={<ResetPassword />} />
 
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />

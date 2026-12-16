@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "start": "node server.js",
     "migrate:database": "node server/database/migrate.js",
-    "test": "node tests/resend.test.js && node tests/database.test.js",
+    "test": "node tests/resend.test.js && node tests/database.test.js && node tests/auth-security.test.js",
     "test:email": "node tests/resend.test.js",
     "test:render": "node tests/render.test.js",
     "test:layout": "node tests/layout-audit.js",

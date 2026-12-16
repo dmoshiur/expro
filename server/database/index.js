@@ -57,6 +57,8 @@ export class TursoDatabase {
         `CREATE TABLE IF NOT EXISTS otps (id TEXT PRIMARY KEY, email TEXT, purpose TEXT, expires_at TEXT, payload TEXT NOT NULL)`,
         `CREATE INDEX IF NOT EXISTS idx_otps_lookup ON otps(email, purpose)`,
         `CREATE TABLE IF NOT EXISTS content_items (collection TEXT NOT NULL, id TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0, payload TEXT NOT NULL, PRIMARY KEY(collection, id))`,
+        `CREATE TABLE IF NOT EXISTS auth_sessions (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT)`,
+        `CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id, revoked_at)`,
       ], 'write');
     });
     await this.ensureSchemaMarker();
@@ -97,7 +99,7 @@ export class TursoDatabase {
       'Expro Super Plaza.', 'Expro Filling Station.', 'Expro Agro Ltd.', 'Expro Super Shop.',
       'Expro Builders & Properties Ltd.', 'Expro Sweet Dreams Park & Resort.',
     ];
-    const existing = await this.client.execute('SELECT id, name, slug, payload FROM companies');
+    const existing = await this.client.execute('SELECT id, name, slug, payload, logo_url, cover_image, website_url, display_order, is_active FROM companies');
     const known = new Map(existing.rows.map((row) => [String(row.name).replace(/[.]$/, '').toLowerCase(), row]));
     const staleSeedNames = new Set(['expro welfare foundation', 'expro global child academy', 'expro energy']);
     const oldSeeds = existing.rows.filter((row) => staleSeedNames.has(String(row.name).toLowerCase()));
@@ -115,12 +117,13 @@ export class TursoDatabase {
         id: oldPayload.id ?? (old ? Number(old.id) || old.id : nextId++),
         name,
         slug,
-        short_description: oldPayload.short_description ?? oldPayload.shortDescription ?? oldPayload.description ?? '',
-        description: oldPayload.details ?? oldPayload.fullDescription ?? (oldPayload.short_description ? oldPayload.description : ''),
-        logo_url: oldPayload.logo_url ?? oldPayload.logoUrl ?? oldPayload.image ?? '',
-        website_url: oldPayload.website_url ?? oldPayload.websiteUrl ?? '',
-        display_order: oldPayload.display_order ?? oldPayload.displayOrder ?? (index + 1) * 10,
-        is_active: oldPayload.is_active ?? oldPayload.isActive ?? true,
+        short_description: oldPayload.short_description ?? oldPayload.shortDescription ?? old?.short_description ?? oldPayload.description ?? '',
+        description: oldPayload.details ?? oldPayload.fullDescription ?? old?.description ?? (oldPayload.short_description ? oldPayload.description : ''),
+        logo_url: oldPayload.logo_url ?? oldPayload.logoUrl ?? oldPayload.image ?? old?.logo_url ?? '',
+        cover_image: oldPayload.cover_image ?? oldPayload.coverImage ?? old?.cover_image ?? '',
+        website_url: oldPayload.website_url ?? oldPayload.websiteUrl ?? old?.website_url ?? '',
+        display_order: oldPayload.display_order ?? oldPayload.displayOrder ?? old?.display_order ?? (index + 1) * 10,
+        is_active: oldPayload.is_active ?? oldPayload.isActive ?? (old?.is_active !== undefined ? Boolean(old.is_active) : true),
         icon: oldPayload.icon || 'fa-building',
       };
       commands.push(this.companyUpsert(item));
@@ -181,9 +184,20 @@ export class TursoDatabase {
     const output = { ...DEFAULT_DATA };
     for (const [key, table] of Object.entries(TABLE_FOR)) {
       const rows = key === 'companies'
-        ? await this.client.execute('SELECT payload FROM companies ORDER BY display_order, name')
+        ? await this.client.execute('SELECT payload, logo_url, cover_image, website_url, display_order, is_active FROM companies ORDER BY display_order, name')
         : await this.client.execute(`SELECT payload FROM ${table}`);
-      output[key] = rows.rows.map((row) => parsePayload(row.payload));
+      output[key] = rows.rows.map((row) => {
+        const payload = parsePayload(row.payload);
+        if (key !== 'companies') return payload;
+        return {
+          ...payload,
+          logo_url: payload.logo_url || row.logo_url || '',
+          cover_image: payload.cover_image || row.cover_image || '',
+          website_url: payload.website_url || row.website_url || '',
+          display_order: payload.display_order ?? row.display_order ?? 0,
+          is_active: payload.is_active ?? Boolean(row.is_active),
+        };
+      });
     }
     for (const key of EXTRA_COLLECTIONS) {
       const result = await this.client.execute({ sql: 'SELECT payload FROM content_items WHERE collection = ? ORDER BY sort_order, id', args: [key] });
@@ -199,6 +213,40 @@ export class TursoDatabase {
   async getAll() {
     await this.initialize();
     return this.withRetry(() => this.getTursoData());
+  }
+
+  async createAuthSession(sessionId, userId) {
+    await this.initialize();
+    await this.withRetry(() => this.client.execute({
+      sql: 'INSERT INTO auth_sessions(session_id, user_id, created_at, revoked_at) VALUES(?,?,?,NULL)',
+      args: [sessionId, String(userId), new Date().toISOString()],
+    }));
+  }
+
+  async isAuthSessionActive(sessionId, userId) {
+    await this.initialize();
+    const result = await this.withRetry(() => this.client.execute({
+      sql: 'SELECT session_id FROM auth_sessions WHERE session_id = ? AND user_id = ? AND revoked_at IS NULL',
+      args: [sessionId, String(userId)],
+    }));
+    return result.rows.length > 0;
+  }
+
+  async revokeAuthSession(sessionId) {
+    if (!sessionId) return;
+    await this.initialize();
+    await this.withRetry(() => this.client.execute({
+      sql: 'UPDATE auth_sessions SET revoked_at = ? WHERE session_id = ? AND revoked_at IS NULL',
+      args: [new Date().toISOString(), sessionId],
+    }));
+  }
+
+  async revokeUserSessions(userId) {
+    await this.initialize();
+    await this.withRetry(() => this.client.execute({
+      sql: 'UPDATE auth_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+      args: [new Date().toISOString(), String(userId)],
+    }));
   }
 
   async save(data) {

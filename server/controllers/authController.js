@@ -3,9 +3,11 @@ import authService from '../services/authService.js';
 import adminService from '../services/adminService.js';
 import otpService from '../services/otpService.js';
 import settingsService from '../services/settingsService.js';
+import mailService from '../services/mailService.js';
 import { logger } from '../services/logger.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { sanitizeObject } from '../utils/sanitize.js';
+import env from '../config/env.js';
 
 export const authController = {
   async checkSetup(req, res) {
@@ -25,32 +27,51 @@ export const authController = {
   },
 
   async login(req, res) {
-    const { username, password, rememberMe = false, otp } = req.body;
-    const result = await authService.login(username, password, rememberMe);
+    const identifier = req.body.identifier || req.body.username || '';
+    const { password, rememberMe = false, otp } = req.body;
+    const credentials = await authService.verifyCredentials(identifier, password);
 
-    if (result?.error) {
-      logger.loginAttempt(username, false, req.ip);
-      const user = await authService.findUserByUsername(username);
+    if (credentials.error) {
+      logger.loginAttempt(identifier, false, req.ip);
+      const user = await authService.findUserByIdentifier(identifier);
       if (user) await adminService.recordLogin(user, req, false, rememberMe);
-      return sendError(res, result.error, 401, result.error);
+      return sendError(res, credentials.error, 401, credentials.error);
     }
 
-    if (otp) {
-      const user = await authService.findUserByUsername(username);
-      try {
-        await otpService.verifyOtp(user.email, otp, 'login', { ip: req.ip });
-      } catch (err) {
-        return sendError(res, err.message, 401, err.message);
+    const user = credentials.user;
+    if (!otp) {
+      if (!user.email) return sendError(res, 'A recovery email is required to complete secure sign-in.', 403);
+      const mailConfig = await settingsService.getEffectiveResendConfig();
+      if (!mailConfig.enabled) {
+        return sendError(res, 'Email verification is not configured. Ask the super admin to enable Resend OTP delivery.', 503);
       }
+      try {
+        await otpService.createAndSendOtp(user.email, 'login', req.ip);
+      } catch (err) {
+        return sendError(res, err.message, err.statusCode || 429, err.message);
+      }
+      const [local, domain] = user.email.split('@');
+      const emailHint = `${local.slice(0, 1)}${'*'.repeat(Math.max(2, local.length - 1))}@${domain}`;
+      return sendSuccess(res, 'A sign-in verification code was sent to your email.', {
+        otpRequired: true, emailHint,
+      }, 202);
     }
 
-    logger.loginAttempt(username, true, req.ip);
-    const rawUser = await authService.findUserByUsername(username);
-    await adminService.recordLogin(rawUser, req, true, rememberMe);
+    try {
+      await otpService.verifyOtp(user.email, otp, 'login', { consume: true, ip: req.ip });
+    } catch (err) {
+      logger.loginAttempt(identifier, false, req.ip);
+      return sendError(res, err.message, 401, err.message);
+    }
+
+    const result = await authService.createLoginSession(user);
+    logger.loginAttempt(identifier, true, req.ip);
+    await adminService.recordLogin(user, req, true, rememberMe);
     return sendSuccess(res, 'Login successful', result);
   },
 
   async logout(req, res) {
+    await authService.revokeSession(req.user?.sessionId);
     await adminService.recordLogout(req);
     return sendSuccess(res, 'Logged out successfully', null);
   },
@@ -69,47 +90,43 @@ export const authController = {
   },
 
   async forgotPassword(req, res) {
-    const { email } = req.body;
-    const user = await authService.findUserByEmail(email);
-
-    if (!user) {
-      logger.passwordReset(email, false, req.ip);
-      return sendError(res, 'Email not found', 404, 'Email not found');
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const genericMessage = 'If an account exists for that email, a password reset link has been sent.';
+    const mailConfig = await settingsService.getEffectiveResendConfig();
+    if (!mailConfig.enabled || mailConfig.enableForgotPassword === false) {
+      return sendError(res, 'Password reset email delivery is not configured.', 503);
     }
 
-    const emailConfig = await settingsService.getEffectiveResendConfig();
-    if (!emailConfig.enabled || emailConfig.enableForgotPassword === false) {
-      return sendError(res, 'Password reset email is currently disabled', 503);
+    const user = await authService.findUserByEmail(email);
+    if (!user) {
+      logger.passwordReset(email, false, req.ip);
+      return sendSuccess(res, genericMessage, { requestAccepted: true }, 202);
     }
 
     try {
-      await otpService.createAndSendOtp(email, 'reset', req.ip);
+      const { token } = await authService.issuePasswordResetToken(email);
+      const resetUrl = new URL('/admin/reset-password', env.appUrl);
+      resetUrl.searchParams.set('token', token);
+      await mailService.sendPasswordResetLink({ to: user.email, fullName: user.fullName, resetUrl: resetUrl.toString() });
+      logger.passwordReset(email, true, req.ip);
+      return sendSuccess(res, genericMessage, { requestAccepted: true }, 202);
     } catch (err) {
-      return sendError(res, err.message, 429, err.message);
+      logger.error('Password reset link delivery failed', { email, error: err.message });
+      return sendError(res, 'Password reset email could not be sent. Please try again later.', 503);
     }
-
-    logger.passwordReset(email, true, req.ip);
-    return sendSuccess(res, 'OTP sent to your email', { otpSent: true });
   },
 
   async resetPassword(req, res) {
-    const { email, otp, newPassword } = req.body;
-
-    const user = await authService.findUserByEmail(email);
-    if (!user) {
-      return sendError(res, 'Email not found', 404, 'Email not found');
-    }
-
+    const { token, newPassword } = req.body;
+    const user = await authService.resetPasswordWithToken(token, newPassword);
+    if (!user) return sendError(res, 'This password reset link is invalid, expired, or already used.', 400);
     try {
-      await otpService.verifyOtp(email, otp, 'reset', { consume: true, ip: req.ip });
+      await mailService.sendPasswordResetSuccess({ to: user.email, fullName: user.fullName });
     } catch (err) {
-      logger.passwordReset(email, false, req.ip);
-      return sendError(res, err.message, 400, err.message);
+      logger.error('Password reset confirmation email failed', { error: err.message });
     }
-
-    await authService.resetPassword(email, newPassword);
-    logger.passwordReset(email, true, req.ip);
-    return sendSuccess(res, 'Password reset successfully', null);
+    logger.passwordReset(user.email, true, req.ip);
+    return sendSuccess(res, 'Password changed successfully. You can now sign in with your new password.', null);
   },
 };
 
@@ -117,10 +134,7 @@ export const otpController = {
   async sendOtp(req, res) {
     const { email, purpose = 'verification' } = req.body;
 
-    if (purpose === 'reset') {
-      const user = await authService.findUserByEmail(email);
-      if (!user) return sendError(res, 'Email not found', 404, 'Email not found');
-    }
+    if (purpose === 'reset' || purpose === 'login') return sendError(res, 'Use the secure account flow for this verification code.', 400);
 
     try {
       const result = await otpService.createAndSendOtp(email, purpose, req.ip);
@@ -133,10 +147,7 @@ export const otpController = {
   async verifyOtp(req, res) {
     const { email, otp, purpose = 'verification' } = req.body;
 
-    if (purpose === 'reset') {
-      const user = await authService.findUserByEmail(email);
-      if (!user) return sendError(res, 'Email not found', 404, 'Email not found');
-    }
+    if (purpose === 'reset' || purpose === 'login') return sendError(res, 'Use the secure account flow for this verification code.', 400);
 
     try {
       const consume = purpose !== 'reset';
@@ -150,10 +161,7 @@ export const otpController = {
   async resendOtp(req, res) {
     const { email, purpose = 'verification' } = req.body;
 
-    if (purpose === 'reset') {
-      const user = await authService.findUserByEmail(email);
-      if (!user) return sendError(res, 'Email not found', 404, 'Email not found');
-    }
+    if (purpose === 'reset' || purpose === 'login') return sendError(res, 'Use the secure account flow for this verification code.', 400);
 
     try {
       const result = await otpService.resendOtp(email, purpose, req.ip);

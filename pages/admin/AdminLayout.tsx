@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { backend } from '../../services/backend';
+import { BrandLoadingScreen } from '../../components/BrandLoadingScreen';
 import { User } from '../../types';
 
 type AdminLink = { path: string; name: string; icon: string };
@@ -74,16 +75,7 @@ export const AdminLayout: React.FC = () => {
     navigate('/admin/login', { replace: true });
   };
 
-  if (!user) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-slate-50 text-slate-500" aria-busy="true">
-        <div className="flex items-center gap-3 text-sm">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-emerald-500" aria-hidden />
-          Loading admin workspace…
-        </div>
-      </div>
-    );
-  }
+  if (!user) return <BrandLoadingScreen label="Loading secure admin workspace" />;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 lg:flex">

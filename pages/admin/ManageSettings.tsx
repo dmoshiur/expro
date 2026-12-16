@@ -474,7 +474,7 @@ export const ManageSettings: React.FC = () => {
           <div className="md:col-span-2">
             <Toggle label="Enable Resend delivery" checked={settings.resend.enabled} onChange={(value) => patch('resend', 'enabled', value)} />
             <Toggle label="Send contact form notifications" checked={settings.resend.enableContactForm} onChange={(value) => patch('resend', 'enableContactForm', value)} />
-            <Toggle label="Enable OTP email" checked={settings.resend.enableOtp} onChange={(value) => patch('resend', 'enableOtp', value)} />
+            <Toggle label="Enable optional verification OTP email (sign-in OTP is mandatory)" checked={settings.resend.enableOtp} onChange={(value) => patch('resend', 'enableOtp', value)} />
             <Toggle label="Enable forgot-password email" checked={settings.resend.enableForgotPassword} onChange={(value) => patch('resend', 'enableForgotPassword', value)} />
             <Toggle label="Send welcome and invitation email" checked={settings.resend.enableWelcome} onChange={(value) => patch('resend', 'enableWelcome', value)} />
           </div>

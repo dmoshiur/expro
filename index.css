@@ -188,3 +188,48 @@
     .reveal { opacity: 1; transform: none; }
   }
 }
+
+/* Brand loader: the animated emerald stroke circles the Expro mark while data loads. */
+.expro-loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  background: radial-gradient(circle at 50% 38%, #ffffff 0%, #f7fafc 58%, #eef3f6 100%);
+}
+.expro-loading-content { display: grid; justify-items: center; gap: 1.4rem; }
+.expro-loading-orbit {
+  position: relative;
+  display: grid;
+  width: 190px;
+  height: 120px;
+  place-items: center;
+  padding: 13px;
+}
+.expro-loading-orbit::before,
+.expro-loading-orbit::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  content: '';
+}
+.expro-loading-orbit::before {
+  border-top-color: #059669;
+  border-right-color: #10b981;
+  animation: expro-orbit 1.15s linear infinite;
+}
+.expro-loading-orbit::after {
+  inset: 6px -5px;
+  border-bottom-color: rgba(16, 185, 129, .3);
+  animation: expro-orbit-reverse 2.2s linear infinite;
+}
+.expro-loading-logo { position: relative; z-index: 1; width: 155px; max-height: 84px; object-fit: contain; }
+.expro-loading-label { color: #526273; font-size: .82rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+@keyframes expro-orbit { to { transform: rotate(360deg); } }
+@keyframes expro-orbit-reverse { to { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .expro-loading-orbit::before, .expro-loading-orbit::after { animation-duration: 4s; }
+}

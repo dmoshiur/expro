@@ -1,13 +1,13 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+import crypto from 'node:crypto';
 import env from '../config/env.js';
 import db from '../database/index.js';
 import { DEFAULT_ROLE_PERMISSIONS } from '../config/permissions.js';
 import { stripPassword } from '../utils/response.js';
 
 const SALT_ROUNDS = 10;
-const TOKEN_EXPIRY_DEFAULT = '24h';
-const TOKEN_EXPIRY_REMEMBER = '30d';
+const RESET_LINK_TTL_MS = 30 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 
 const isBcryptHash = (value) =>
@@ -26,16 +26,19 @@ export const authService = {
     return plainPassword === storedPassword;
   },
 
-  signToken(user, rememberMe = false) {
+  signToken(user, sessionId) {
+    // No exp claim: the persistent Turso session record controls revocation,
+    // so a successful admin login stays valid until explicit logout or revocation.
     return jwt.sign(
       {
         userId: user.id,
         username: user.username,
         role: user.role,
         forcePasswordChange: Boolean(user.forcePasswordChange),
+        sessionId,
       },
       env.jwtSecret,
-      { expiresIn: rememberMe ? TOKEN_EXPIRY_REMEMBER : TOKEN_EXPIRY_DEFAULT }
+      { jwtid: sessionId }
     );
   },
 
@@ -43,14 +46,22 @@ export const authService = {
     return jwt.verify(token, env.jwtSecret);
   },
 
-  async findUserByUsername(username) {
+  async findUserByIdentifier(identifier) {
+    const normalized = String(identifier || '').trim().toLowerCase();
+    if (!normalized) return null;
     const data = await db.getAll();
-    return (data.users || []).find((u) => u.username === username) || null;
+    return (data.users || []).find((user) =>
+      String(user.email || '').toLowerCase() === normalized ||
+      String(user.username || '').toLowerCase() === normalized
+    ) || null;
+  },
+
+  async findUserByUsername(username) {
+    return this.findUserByIdentifier(username);
   },
 
   async findUserByEmail(email) {
-    const data = await db.getAll();
-    return (data.users || []).find((u) => u.email?.toLowerCase() === email.toLowerCase()) || null;
+    return this.findUserByIdentifier(email);
   },
 
   async findUserById(id) {
@@ -67,52 +78,93 @@ export const authService = {
     };
   },
 
-  async login(username, password, rememberMe = false) {
-    const user = await this.findUserByUsername(username);
+  async verifyCredentials(identifier, password) {
+    const user = await this.findUserByIdentifier(identifier);
     if (!user) return { error: 'Invalid credentials' };
-
-    if (user.status === 'suspended') {
-      return { error: 'Account suspended. Contact super admin.' };
-    }
-
+    if (user.status === 'suspended') return { error: 'Account suspended. Contact super admin.' };
     if ((user.failedLoginAttempts || 0) >= MAX_FAILED_ATTEMPTS) {
       return { error: 'Account locked due to too many failed attempts. Contact super admin.' };
     }
 
     const valid = await this.verifyPassword(password, user.password);
-    if (!valid) {
-      await db.update(async (data) => {
-        const idx = data.users.findIndex((u) => u.id === user.id);
-        if (idx > -1) {
-          data.users[idx].failedLoginAttempts = (data.users[idx].failedLoginAttempts || 0) + 1;
-        }
-        return data;
-      });
-      return { error: 'Invalid credentials' };
-    }
+    if (!valid) return { error: 'Invalid credentials' };
 
     if (!isBcryptHash(user.password)) {
       await db.update(async (data) => {
-        const idx = data.users.findIndex((u) => u.id === user.id);
-        if (idx > -1) {
-          data.users[idx].password = await this.hashPassword(password);
-        }
+        const idx = data.users.findIndex((entry) => entry.id === user.id);
+        if (idx > -1) data.users[idx].password = await this.hashPassword(password);
         return data;
       });
     }
+    return { user };
+  },
 
+  async createLoginSession(user) {
+    const sessionId = crypto.randomUUID();
+    const token = this.signToken(user, sessionId);
+    await db.createAuthSession(sessionId, user.id);
     const safeUser = stripPassword({
       ...user,
       permissions: user.permissions || DEFAULT_ROLE_PERMISSIONS[user.role] || {},
     });
-
-    const token = this.signToken(user, rememberMe);
     return {
       user: safeUser,
       token,
+      sessionExpiresAt: null,
       forcePasswordChange: Boolean(user.forcePasswordChange),
-      expiresIn: rememberMe ? TOKEN_EXPIRY_REMEMBER : TOKEN_EXPIRY_DEFAULT,
     };
+  },
+
+  async revokeSession(sessionId) {
+    if (sessionId) await db.revokeAuthSession(sessionId);
+  },
+
+  async issuePasswordResetToken(email) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const expiresAt = Date.now() + RESET_LINK_TTL_MS;
+    await db.update(async (data) => {
+      data.otps = (data.otps || []).filter((entry) => entry.expiresAt > Date.now() - 24 * 60 * 60 * 1000);
+      for (const entry of data.otps) {
+        if (entry.email === email.toLowerCase() && entry.purpose === 'password-reset-link') entry.used = true;
+      }
+      data.otps.unshift({
+        id: crypto.randomUUID(), email: email.toLowerCase(), purpose: 'password-reset-link',
+        tokenHash, expiresAt, used: false, createdAt: Date.now(),
+      });
+      return data;
+    });
+    return { token, expiresAt };
+  },
+
+  async resetPasswordWithToken(token, newPassword) {
+    const tokenHash = crypto.createHash('sha256').update(String(token || '')).digest('hex');
+    let userId = null;
+    let resetUser = null;
+    await db.update(async (data) => {
+      const record = (data.otps || []).find((entry) =>
+        entry.purpose === 'password-reset-link' && !entry.used && entry.expiresAt > Date.now() &&
+        entry.tokenHash === tokenHash
+      );
+      if (!record) return data;
+      const index = (data.users || []).findIndex((user) => user.email?.toLowerCase() === record.email);
+      record.used = true;
+      if (index < 0) return data;
+      data.users[index].password = await this.hashPassword(newPassword);
+      data.users[index].forcePasswordChange = false;
+      data.users[index].failedLoginAttempts = 0;
+      userId = data.users[index].id;
+      resetUser = { email: data.users[index].email, fullName: data.users[index].fullName };
+      return data;
+    });
+    if (resetUser) await db.revokeUserSessions(userId);
+    return resetUser;
+  },
+
+  async login(identifier, password) {
+    const result = await this.verifyCredentials(identifier, password);
+    if (result.error) return result;
+    return this.createLoginSession(result.user);
   },
 
   async setupAdmin({ username, password, fullName, email }) {
@@ -161,6 +213,7 @@ export const authService = {
       return data;
     });
 
+    if (updates.password) await db.revokeUserSessions(userId);
     return updatedUser;
   },
 
@@ -179,6 +232,10 @@ export const authService = {
       return data;
     });
 
+    if (updated) {
+      const user = await this.findUserByEmail(email);
+      if (user) await db.revokeUserSessions(user.id);
+    }
     return updated;
   },
 

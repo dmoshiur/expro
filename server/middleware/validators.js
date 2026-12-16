@@ -2,8 +2,11 @@ import { body } from 'express-validator';
 import { sanitizeEmail, sanitizeString } from '../utils/sanitize.js';
 
 export const loginValidation = [
-  body('username').trim().notEmpty().withMessage('Username is required'),
+  body('identifier').optional().isString().trim(),
+  body('username').optional().isString().trim(),
+  body().custom((value) => Boolean(value.identifier || value.username)).withMessage('Enter your email or username'),
   body('password').notEmpty().withMessage('Password is required'),
+  body('otp').optional({ checkFalsy: true }).matches(/^\d{6}$/).withMessage('Enter the six-digit email code'),
 ];
 
 export const setupValidation = [
@@ -26,12 +29,8 @@ export const otpValidation = [
 ];
 
 export const resetPasswordValidation = [
-  body('email').isEmail().withMessage('Valid email is required').customSanitizer(sanitizeEmail),
-  body('otp')
-    .trim()
-    .matches(/^\d{6}$/)
-    .withMessage('OTP must be a 6-digit code'),
-  body('newPassword').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  body('token').trim().isLength({ min: 40, max: 100 }).withMessage('The reset link is invalid or incomplete'),
+  body('newPassword').isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
 ];
 
 export const profileValidation = [

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { backend } from '../services/backend';
 import { Company } from '../types';
+import { BrandLoadingScreen } from '../components/BrandLoadingScreen';
 
 export const CompanyDetails: React.FC = () => {
   const { slug } = useParams();
@@ -28,7 +29,7 @@ export const CompanyDetails: React.FC = () => {
     meta.setAttribute('content', description.slice(0, 160));
   }, [company]);
 
-  if (loading) return <main className="grid min-h-[60vh] place-items-center" aria-busy="true"><p className="text-ink-500">Loading company details…</p></main>;
+  if (loading) return <BrandLoadingScreen label="Loading company profile" />;
   if (failed || !company) return (
     <section className="grid min-h-[60vh] place-items-center px-6 py-20 text-center">
       <div><p className="text-sm font-bold uppercase tracking-[.18em] text-brand-600">Company profile</p><h1 className="mt-3 text-3xl font-bold text-ink-900">This profile is unavailable</h1><p className="mt-3 text-ink-500">The company may have been removed or is not currently published.</p><Link className="btn-primary mt-7 inline-flex" to="/companies">Back to companies</Link></div>
@@ -37,6 +38,7 @@ export const CompanyDetails: React.FC = () => {
 
   const logo = company.logo_url || company.logoUrl || company.image;
   const details = company.description || company.short_description || company.shortDescription || '';
+  const website = company.website_url || company.websiteUrl || (company as any).website || (company as any).url;
   return (
     <article className="min-h-[70vh] bg-white">
       <div className="relative isolate overflow-hidden bg-ink-950 py-20 sm:py-28">
@@ -55,7 +57,7 @@ export const CompanyDetails: React.FC = () => {
         <section className="max-w-3xl"><p className="text-xs font-bold uppercase tracking-[.2em] text-brand-600">Company overview</p><h2 className="mt-3 text-2xl font-bold text-ink-900 sm:text-3xl">About {company.name}</h2>
           {details ? <div className="mt-6 space-y-5 text-[16px] leading-8 text-ink-600">{details.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div> : <p className="mt-6 text-base leading-7 text-ink-500">Detailed company information will be published here when available.</p>}
         </section>
-        <aside className="h-fit rounded-2xl border border-ink-900/10 bg-ink-50/70 p-6 sm:p-7"><h2 className="text-xs font-bold uppercase tracking-[.18em] text-ink-500">Company information</h2><p className="mt-4 text-lg font-semibold leading-snug text-ink-900">{company.name}</p>{company.website_url && <a href={company.website_url} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-ink-900/15 px-5 text-sm font-semibold text-ink-800 transition hover:border-brand-500 hover:text-brand-700">Official website <i className="fas fa-arrow-up-right-from-square text-xs" aria-hidden /></a>}<Link to="/companies" className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink-900 px-5 text-sm font-semibold text-white transition hover:bg-brand-700">Back to companies</Link></aside>
+        <aside className="h-fit rounded-2xl border border-ink-900/10 bg-ink-50/70 p-6 sm:p-7"><h2 className="text-xs font-bold uppercase tracking-[.18em] text-ink-500">Company information</h2><p className="mt-4 text-lg font-semibold leading-snug text-ink-900">{company.name}</p>{website && /^https?:\/\//i.test(website) && <a href={website} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-ink-900/15 px-5 text-sm font-semibold text-ink-800 transition hover:border-brand-500 hover:text-brand-700">Official website <i className="fas fa-arrow-up-right-from-square text-xs" aria-hidden /></a>}<Link to="/companies" className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink-900 px-5 text-sm font-semibold text-white transition hover:bg-brand-700">Back to companies</Link></aside>
       </div>
     </article>
   );

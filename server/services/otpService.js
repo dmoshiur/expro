@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt';
+import { randomInt } from 'node:crypto';
 import db from '../database/index.js';
 import mailService from './mailService.js';
 import logger from './logger.js';
@@ -9,7 +10,7 @@ const MAX_VERIFY_ATTEMPTS = 5;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
-const generateOtpCode = () => String(Math.floor(100000 + Math.random() * 900000));
+const generateOtpCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 
 const cleanupExpiredOtps = (otps = []) => {
   const now = Date.now();
