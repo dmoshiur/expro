@@ -16,6 +16,21 @@ const PUBLIC_GET_KEYS = [
 ];
 
 const ADMIN_GET_KEYS = ['messages', 'visitors', 'users'];
+const LEADER_IMAGE_POSITIONS = {
+  chairmanImage: 'chairman',
+  mdImage: 'managing director',
+  coordinatorImage: 'coordinator',
+};
+
+const syncLeaderImage = (data, field, imageUrl) => {
+  const position = LEADER_IMAGE_POSITIONS[field];
+  data.about = { ...data.about, [field]: imageUrl };
+  data.directors = (data.directors || []).map((director) =>
+    String(director.position || '').toLowerCase() === position
+      ? { ...director, image: imageUrl }
+      : director
+  );
+};
 
 const uploadFile = async (file, folder, previousUrl = '') => {
   if (!file) return previousUrl;
@@ -74,6 +89,7 @@ export const contentController = {
       image: imageUrl,
       logo: imageUrl,
       website_url: websiteUrl,
+      cover_image: String(input.cover_image ?? input.coverImage ?? previous?.cover_image ?? '').trim(),
       display_order: Number.isFinite(Number(input.display_order)) ? Number(input.display_order) : 0,
       is_active: input.is_active === undefined ? (previous?.is_active ?? true) : ['true', '1', true, 1].includes(input.is_active),
       icon: previous?.icon || 'fa-building',
@@ -103,9 +119,31 @@ export const contentController = {
 
   async updateAbout(req, res) {
     const data = await db.getAll();
-    data.about = { ...data.about, ...sanitizeObject(req.body) };
+    data.about = { ...data.about, ...sanitizeObject(req.body, 4000) };
     await db.save(data);
     return sendSuccess(res, 'About content updated', data.about);
+  },
+
+  async uploadLeaderImage(req, res) {
+    const { field } = req.params;
+    if (!Object.hasOwn(LEADER_IMAGE_POSITIONS, field)) return sendError(res, 'Unknown leader image field', 400);
+    if (!req.file) return sendError(res, 'Choose an image to upload', 400);
+    const data = await db.getAll();
+    const imageUrl = await uploadFile(req.file, 'avatar', data.about?.[field] || '');
+    syncLeaderImage(data, field, imageUrl);
+    await db.save(data);
+    return sendSuccess(res, 'Leader image updated', { field, imageUrl });
+  },
+
+  async removeLeaderImage(req, res) {
+    const { field } = req.params;
+    if (!Object.hasOwn(LEADER_IMAGE_POSITIONS, field)) return sendError(res, 'Unknown leader image field', 400);
+    const data = await db.getAll();
+    const previousImage = data.about?.[field] || '';
+    syncLeaderImage(data, field, '');
+    await db.save(data);
+    if (previousImage) await imageService.delete(previousImage).catch(() => {});
+    return sendSuccess(res, 'Leader image removed', { field, imageUrl: '' });
   },
 
   async updateServices(req, res) {

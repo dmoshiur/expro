@@ -113,7 +113,7 @@ export const adminService = {
           fullName,
           username,
           tempPassword,
-          loginUrl: `${env.appUrl}/#/admin/login`,
+          loginUrl: `${env.appUrl}/admin/login`,
         });
       }
     }
@@ -244,7 +244,7 @@ export const adminService = {
         fullName: user.fullName,
         username: user.username,
         tempPassword,
-        loginUrl: `${env.appUrl}/#/admin/login`,
+        loginUrl: `${env.appUrl}/admin/login`,
       });
     }
 

@@ -21,7 +21,7 @@ const DEFAULT_SETTINGS = {
     notificationEmails: ['admin@exprogroup.com'],
   },
   branding: {
-    logoUrl: 'https://nexalite-org.github.io/storage/logo.png',
+    logoUrl: '/logo.png',
     faviconUrl: '',
   },
   social: {

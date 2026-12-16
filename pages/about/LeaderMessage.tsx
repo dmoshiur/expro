@@ -53,13 +53,15 @@ export const LeaderMessage: React.FC<LeaderMessageProps> = ({
               <div className="lg:sticky lg:top-28">
                 <div className="overflow-hidden rounded-3xl border border-ink-900/[0.07] bg-white shadow-lift">
                   <div className="relative aspect-square bg-ink-100">
-                    <img
-                      src={image || DEFAULT_AVATAR}
-                      alt={name}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                      onError={(e) => { (e.target as HTMLImageElement).src = DEFAULT_AVATAR; }}
-                    />
+                    {image
+                      ? <img
+                          src={image}
+                          alt={name}
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                          onError={(e) => { (e.target as HTMLImageElement).src = DEFAULT_AVATAR; }}
+                        />
+                      : <div className="grid h-full w-full place-items-center text-5xl text-ink-400" aria-label="No profile picture"><i className="fas fa-user" aria-hidden /></div>}
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-950/85 to-transparent p-6 pt-16" aria-hidden>
                       <p className="text-[19px] font-bold text-white">{name}</p>
                       <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-400">{role}</p>

@@ -29,6 +29,8 @@ ADMIN_GET_KEYS.forEach((key) => {
 router.put('/config', authenticate, requireAdmin, contentController.updateConfig);
 router.put('/slides', authenticate, requireAdmin, contentController.updateSlides);
 router.put('/about', authenticate, requireAdmin, contentController.updateAbout);
+router.post('/about/:field/image', authenticate, requireAdmin, upload.single('image'), validateImageUpload, contentController.uploadLeaderImage);
+router.delete('/about/:field/image', authenticate, requireAdmin, contentController.removeLeaderImage);
 router.put('/services', authenticate, requireAdmin, contentController.updateServices);
 router.get('/admin/companies', authenticate, requireAdmin, contentController.getAdminCompanies);
 router.post('/companies', authenticate, requireAdmin, upload.single('image'), validateImageUpload, contentController.saveCompany);
